@@ -1,31 +1,36 @@
-.cava-stage {
+.cava-surface {
   position: absolute;
   bottom: -5%;
   left: -31%;
   z-index: 5;
   width: 162%;
   height: clamp(205px, 42vh, 380px);
-  pointer-events: none;
-  transform:
-    translate3d(var(--cava-follow-x, 0px), var(--cava-follow-y, 0px), 0)
-    rotate(-17deg);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transform: rotate(-17deg);
   transform-origin: 50% 100%;
+  cursor: grab;
+}
+
+.cava-surface.is-cava-holding {
+  cursor: grabbing;
+}
+
+.cava-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   opacity: 0.98;
   transition:
-    transform 380ms var(--ease-out),
-    opacity 220ms var(--ease-out);
-  mask-image: linear-gradient(
-    225deg,
-    transparent 0%,
-    transparent var(--cava-wipe, 0%),
-    #000 calc(var(--cava-wipe, 0%) + 24%)
-  );
-  -webkit-mask-image: linear-gradient(
-    225deg,
-    transparent 0%,
-    transparent var(--cava-wipe, 0%),
-    #000 calc(var(--cava-wipe, 0%) + 24%)
-  );
+    opacity 220ms var(--ease-out),
+    visibility 220ms var(--ease-out);
+}
+
+.cava-surface.is-off .cava-stage {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .cava-blur {
@@ -102,16 +107,6 @@
   filter: blur(9px);
 }
 
-.is-cava-dragging .cava-stage {
-  opacity: 0.62;
-  filter: saturate(0.7);
-  transition: none;
-}
-
-.is-cava-holding .cava-stage {
-  transition: none;
-}
-
 .cava-hint {
   position: absolute;
   right: clamp(18px, 3vw, 34px);
@@ -128,7 +123,7 @@
   transition: opacity 180ms var(--ease-out);
 }
 
-.is-cava-dragging .cava-hint {
+.cava-surface.is-cava-dragging ~ .cava-hint {
   opacity: 0.35;
 }
 
@@ -175,17 +170,6 @@
   border-color: rgb(var(--accent-rgb) / 0.22);
 }
 
-.cava-return-hint::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: var(--summon-progress, 0%);
-  height: 1px;
-  background: linear-gradient(90deg, var(--secondary), var(--accent));
-  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.4);
-}
-
 @media (max-width: 900px) {
   .cava-hint {
     right: 18px;
@@ -197,7 +181,7 @@
 }
 
 @media (max-width: 600px) {
-  .cava-stage {
+  .cava-surface {
     left: -48%;
     width: 196%;
     height: 230px;

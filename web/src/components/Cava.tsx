@@ -1,25 +1,68 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { RGB } from "../lib/colors";
 
 interface CavaProps {
   analyser: AnalyserNode | null;
   playing: boolean;
-  frozen: boolean;
   trackId: string;
   accent: RGB;
   secondary: RGB;
+  enabled: boolean;
+  onEnabledChange: (enabled: boolean) => void;
+}
+
+interface WipeState {
+  active: boolean;
+  progress: number;
+  closing: boolean;
+}
+
+interface Gesture {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  left: number;
+  right: number;
+  width: number;
+  closing: boolean;
+  moved: boolean;
+  progress: number;
+  axisX: number;
+  axisY: number;
 }
 
 const BAR_COUNT_DESKTOP = 72;
 const BAR_COUNT_MOBILE = 44;
+const SWIPE_THRESHOLD = 0.86;
+const CAVA_ANGLE = 17;
 
-export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: CavaProps) {
+export function Cava({
+  analyser,
+  playing,
+  trackId,
+  accent,
+  secondary,
+  enabled,
+  onEnabledChange,
+}: CavaProps) {
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const levelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT_DESKTOP));
+  const fadesRef = useRef<Float32Array>(new Float32Array(BAR_COUNT_DESKTOP));
   const drawRef = useRef<() => void>(() => undefined);
+  const gestureRef = useRef<Gesture | null>(null);
+  const wipeRef = useRef<WipeState>({ active: false, progress: 0, closing: true });
+  const enabledRef = useRef(enabled);
+  const onEnabledChangeRef = useRef(onEnabledChange);
+  const [holding, setHolding] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  enabledRef.current = enabled;
+  onEnabledChangeRef.current = onEnabledChange;
 
   useEffect(() => {
     levelsRef.current.fill(0);
+    wipeRef.current = { active: false, progress: 0, closing: true };
   }, [trackId]);
 
   useEffect(() => {
@@ -58,6 +101,11 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
         levelsRef.current = resized;
       }
       const levels = levelsRef.current;
+      const wipe = wipeRef.current;
+      if (fadesRef.current.length !== count) {
+        fadesRef.current = new Float32Array(count);
+      }
+      const fades = fadesRef.current;
 
       if (advance && analyser) {
         if (!frequencyData || frequencyData.length !== analyser.frequencyBinCount) {
@@ -66,6 +114,11 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
         analyser.getByteFrequencyData(frequencyData);
         const usableBins = Math.max(frequencyData.length - 3, 2);
         for (let index = 0; index < count; index += 1) {
+          const fade = barFade(index, count, wipe);
+          fades[index] = fade;
+          if (fade > 0.001) {
+            continue;
+          }
           const position = index / Math.max(count - 1, 1);
           const bin = Math.min(
             frequencyData.length - 1,
@@ -76,6 +129,10 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
           const value = (frequencyData[previousBin] + frequencyData[bin] * 2 + frequencyData[nextBin]) / 4;
           const target = Math.min(1.32, (value / 255) ** 0.92 * 1.82);
           levels[index] = Math.max(target, levels[index] * 0.86);
+        }
+      } else {
+        for (let index = 0; index < count; index += 1) {
+          fades[index] = barFade(index, count, wipe);
         }
       }
 
@@ -90,21 +147,44 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
       gradient.addColorStop(1, rgb(secondary, 0.66));
 
       context.fillStyle = gradient;
-      context.beginPath();
-      for (let index = 0; index < count; index += 1) {
-        const x = step * (index + 0.72);
-        const value = levels[index];
-        const shaped = 0.035 + Math.min(1, value) * 0.965;
-        const barHeight = Math.max(2, barArea * shaped);
-        const rounded = Math.min(barWidth / 2, 3);
-        context.roundRect(x, baseline - barHeight, barWidth, barHeight, rounded);
+      if (!wipe.active) {
+        context.beginPath();
+        for (let index = 0; index < count; index += 1) {
+          const x = step * (index + 0.72);
+          const value = levels[index];
+          const shaped = 0.035 + Math.min(1, value) * 0.965;
+          const barHeight = Math.max(2, barArea * shaped);
+          const rounded = Math.min(barWidth / 2, 3);
+          context.roundRect(x, baseline - barHeight, barWidth, barHeight, rounded);
+        }
+        context.fill();
+      } else {
+        for (let index = 0; index < count; index += 1) {
+          const alpha = 1 - fades[index];
+          if (alpha <= 0.002) {
+            continue;
+          }
+          const x = step * (index + 0.72);
+          const value = levels[index];
+          const shaped = 0.035 + Math.min(1, value) * 0.965;
+          const barHeight = Math.max(2, barArea * shaped);
+          const rounded = Math.min(barWidth / 2, 3);
+          context.globalAlpha = alpha;
+          context.beginPath();
+          context.roundRect(x, baseline - barHeight, barWidth, barHeight, rounded);
+          context.fill();
+        }
+        context.globalAlpha = 1;
       }
-      context.fill();
 
-      context.globalAlpha = 0.14;
       for (let index = 0; index < count; index += 1) {
+        const alpha = 0.14 * (wipe.active ? 1 - fades[index] : 1);
+        if (alpha <= 0.001) {
+          continue;
+        }
         const x = step * (index + 0.72);
         const barHeight = Math.max(2, barArea * levels[index]);
+        context.globalAlpha = alpha;
         context.fillRect(x, baseline + 3, barWidth, Math.min(barHeight * 0.22, baseline + 3));
       }
       context.globalAlpha = 1;
@@ -125,7 +205,7 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
     };
 
     drawRef.current = () => draw(performance.now(), false);
-    const shouldAnimate = playing && !frozen && Boolean(analyser) && !reducedMotion;
+    const shouldAnimate = enabled && playing && Boolean(analyser) && !reducedMotion;
 
     const loop = (now: number) => {
       if (cancelled) {
@@ -152,23 +232,202 @@ export function Cava({ analyser, playing, frozen, trackId, accent, secondary }: 
       }
       window.removeEventListener("resize", onResize);
     };
-  }, [accent, analyser, frozen, playing, secondary, trackId]);
+  }, [accent, analyser, enabled, playing, secondary, trackId]);
+
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const gesture = gestureRef.current;
+      if (!gesture || gesture.pointerId !== event.pointerId) {
+        return;
+      }
+      const deltaX = event.clientX - gesture.startX;
+      const deltaY = event.clientY - gesture.startY;
+      if (!gesture.moved && Math.hypot(deltaX, deltaY) < 8) {
+        return;
+      }
+
+      const directional = gesture.closing
+        ? -(deltaX * gesture.axisX + deltaY * gesture.axisY)
+        : deltaX * gesture.axisX + deltaY * gesture.axisY;
+      if (!gesture.moved && directional <= 3) {
+        return;
+      }
+
+      event.preventDefault();
+      if (!gesture.moved) {
+        gesture.moved = true;
+        setDragging(true);
+      }
+
+      const travel = gesture.closing
+        ? Math.max(gesture.startX - gesture.left, gesture.width * 0.22)
+        : Math.max(gesture.right - gesture.startX, gesture.width * 0.22);
+      const progress = clamp(
+        gesture.closing
+          ? (gesture.startX - event.clientX) / travel
+          : (event.clientX - gesture.startX) / travel,
+        0,
+        1,
+      );
+      gesture.progress = progress;
+      wipeRef.current = { active: true, progress, closing: gesture.closing };
+
+      const surface = surfaceRef.current;
+      if (surface) {
+        surface.dataset.cavaWipe = progress.toFixed(3);
+        surface.dataset.cavaDirection = gesture.closing ? "closing" : "opening";
+      }
+      drawRef.current();
+    };
+
+    const finishGesture = (event: PointerEvent, cancelled: boolean) => {
+      const gesture = gestureRef.current;
+      if (!gesture || gesture.pointerId !== event.pointerId) {
+        return;
+      }
+
+      if (!cancelled && gesture.moved && gesture.progress >= SWIPE_THRESHOLD) {
+        onEnabledChangeRef.current(!gesture.closing);
+      }
+
+      wipeRef.current.active = false;
+      wipeRef.current.progress = 0;
+      gestureRef.current = null;
+      const surface = surfaceRef.current;
+      if (surface) {
+        delete surface.dataset.cavaWipe;
+        delete surface.dataset.cavaDirection;
+      }
+      drawRef.current();
+      setDragging(false);
+      setHolding(false);
+      document.documentElement.classList.remove("is-cava-gesture");
+      window.getSelection()?.removeAllRanges();
+    };
+
+    const onUp = (event: PointerEvent) => finishGesture(event, false);
+    const onCancel = (event: PointerEvent) => finishGesture(event, true);
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      document.documentElement.classList.remove("is-cava-gesture");
+    };
+  }, []);
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (target?.closest("button, a, [data-gesture-ignore]")) {
+      return;
+    }
+    const surface = surfaceRef.current;
+    if (!surface || gestureRef.current) {
+      return;
+    }
+
+    const bounds = visibleHorizontalBounds(surface);
+    if (bounds.width < 48) {
+      return;
+    }
+    const position = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
+    const closing = enabledRef.current;
+    if (closing ? position < 0.5 : position > 0.5) {
+      return;
+    }
+
+    const axis = componentAxis(surface);
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    document.documentElement.classList.add("is-cava-gesture");
+    gestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: bounds.left,
+      right: bounds.right,
+      width: bounds.width,
+      closing,
+      moved: false,
+      progress: 0,
+      axisX: axis.x,
+      axisY: axis.y,
+    };
+    wipeRef.current = { active: false, progress: 0, closing };
+    setHolding(true);
+  };
 
   return (
-    <div className="cava-stage" aria-hidden="true">
-      <div
-        className="cava-blur cava-blur-soft"
-        style={{ backdropFilter: "blur(2px) saturate(0.9) brightness(0.82)" }}
-      />
-      <div
-        className="cava-blur cava-blur-deep"
-        style={{ backdropFilter: "blur(7px) saturate(0.8) brightness(0.72)" }}
-      />
-      <div className="cava-glow" />
-      <canvas ref={canvasRef} />
-      <div className="cava-reflection" />
+    <div
+      ref={surfaceRef}
+      className={`cava-surface ${enabled ? "is-on" : "is-off"} ${holding ? "is-cava-holding" : ""} ${dragging ? "is-cava-dragging" : ""}`}
+      data-cava-enabled={enabled ? "true" : "false"}
+      aria-hidden="true"
+      onPointerDown={onPointerDown}
+    >
+      <div className="cava-stage">
+        <div
+          className="cava-blur cava-blur-soft"
+          style={{ backdropFilter: "blur(2px) saturate(0.9) brightness(0.82)" }}
+        />
+        <div
+          className="cava-blur cava-blur-deep"
+          style={{ backdropFilter: "blur(7px) saturate(0.8) brightness(0.72)" }}
+        />
+        <div className="cava-glow" />
+        <canvas ref={canvasRef} />
+        <div className="cava-reflection" />
+      </div>
     </div>
   );
+}
+
+function barFade(index: number, count: number, wipe: WipeState): number {
+  if (!wipe.active || wipe.progress <= 0) {
+    return 0;
+  }
+  const position = index / Math.max(count - 1, 1);
+  const feather = 1.35 / Math.max(count - 1, 1);
+  const distance = wipe.closing
+    ? position - (1 - wipe.progress - feather)
+    : wipe.progress + feather - position;
+  return clamp(distance / feather, 0, 1);
+}
+
+function visibleHorizontalBounds(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  const clip = element.closest<HTMLElement>(".lyrics-view")?.getBoundingClientRect();
+  const left = Math.max(rect.left, clip?.left ?? 0);
+  const right = Math.min(rect.right, clip?.right ?? window.innerWidth, window.innerWidth);
+  return {
+    left,
+    right,
+    width: Math.max(right - left, 1),
+  };
+}
+
+function componentAxis(element: HTMLElement): { x: number; y: number } {
+  const transform = getComputedStyle(element).transform;
+  if (transform && transform !== "none") {
+    try {
+      const matrix = new DOMMatrixReadOnly(transform);
+      const length = Math.hypot(matrix.a, matrix.b);
+      if (length > 0.001) {
+        return { x: matrix.a / length, y: matrix.b / length };
+      }
+    } catch {}
+  }
+  const radians = (CAVA_ANGLE * Math.PI) / 180;
+  return { x: Math.cos(radians), y: -Math.sin(radians) };
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(Math.max(value, minimum), maximum);
 }
 
 function rgb(color: RGB, alpha = 1): string {

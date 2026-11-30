@@ -171,26 +171,6 @@
   transform: translate(-50%, -50%);
 }
 
-.vinyl-edge-label {
-  position: absolute;
-  right: 7%;
-  bottom: 25%;
-  z-index: 4;
-  color: rgb(255 250 241 / 0.64);
-  font-size: clamp(7px, 0.6vw, 10px);
-  font-weight: 680;
-  letter-spacing: 0.22em;
-  pointer-events: none;
-  text-shadow: 0 1px 7px rgb(0 0 0 / 0.75);
-  transition: color 180ms var(--ease-out);
-  writing-mode: vertical-rl;
-}
-
-.vinyl-button:hover .vinyl-edge-label,
-.vinyl-button.is-lyrics .vinyl-edge-label {
-  color: var(--secondary);
-}
-
 @keyframes vinyl-spin {
   to {
     transform: rotate(1turn);
@@ -213,10 +193,6 @@
 @media (max-width: 760px) {
   .vinyl-float {
     width: var(--vinyl-size, clamp(208px, 46vw, 280px));
-  }
-
-  .vinyl-edge-label {
-    right: 5%;
   }
 }
 

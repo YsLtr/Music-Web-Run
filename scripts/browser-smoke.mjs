@@ -97,15 +97,18 @@ report.lyrics = await page.evaluate(() => {
       if (pixels[index] > 4) painted += 1;
     }
   }
-  const stage = document.querySelector(".cava-stage");
+  const surface = document.querySelector(".cava-surface");
   const blur = document.querySelector(".cava-blur-deep");
   return {
     title: document.querySelector(".lyrics-meta h1")?.innerText,
     lyricCount: document.querySelectorAll(".lyric-line").length,
     cavaPaintedPixels: painted,
     cavaBackdrop: blur ? getComputedStyle(blur).backdropFilter : null,
-    cavaAngle: stage ? getComputedStyle(stage).transform : null,
-    stage: stage?.getBoundingClientRect().toJSON(),
+    cavaAngle: surface ? getComputedStyle(surface).transform : null,
+    surfaceClass: surface?.className,
+    surfaceRect: surface?.getBoundingClientRect().toJSON(),
+    vinylText: document.querySelector(".vinyl-button")?.innerText || "",
+    vinylEdgeLabels: document.querySelectorAll(".vinyl-edge-label").length,
     lyricUserSelect: document.querySelector(".lyric-line")
       ? getComputedStyle(document.querySelector(".lyric-line")).userSelect
       : null,
@@ -121,53 +124,125 @@ if (firstLyric) {
   report.selection = await page.evaluate(() => window.getSelection()?.toString() || "");
 }
 
-const lyricsBox = await page.locator(".lyrics-view").boundingBox();
-if (lyricsBox) {
-  const start = { x: lyricsBox.x + lyricsBox.width * 0.82, y: lyricsBox.y + lyricsBox.height * 0.24 };
-  const end = { x: lyricsBox.x + lyricsBox.width * 0.18, y: lyricsBox.y + lyricsBox.height * 0.9 };
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  for (let step = 1; step <= 12; step += 1) {
-    await page.mouse.move(
-      start.x + ((end.x - start.x) * step) / 12,
-      start.y + ((end.y - start.y) * step) / 12,
-    );
-    await page.waitForTimeout(20);
+const cavaPoints = await page.evaluate(() => {
+  const surface = document.querySelector(".cava-surface");
+  const lyrics = document.querySelector(".lyrics-view");
+  if (!surface || !lyrics) {
+    return null;
   }
+  const bounds = surface.getBoundingClientRect();
+  const clip = lyrics.getBoundingClientRect();
+  const left = Math.max(bounds.left, clip.left, 0);
+  const right = Math.min(bounds.right, clip.right, window.innerWidth);
+  const points = [];
+  for (let y = Math.max(0, bounds.top) + 4; y < Math.min(window.innerHeight, bounds.bottom); y += 8) {
+    for (let x = Math.max(0, bounds.left) + 4; x < Math.min(window.innerWidth, bounds.right); x += 8) {
+      const element = document.elementFromPoint(x, y);
+      if (element?.closest(".cava-surface") === surface) {
+        points.push({ x, y, position: (x - left) / Math.max(right - left, 1) });
+      }
+    }
+  }
+  const rightPoint = points.filter((point) => point.position > 0.9).sort((a, b) => b.position - a.position)[0];
+  const leftPoint = points.filter((point) => point.position < 0.1).sort((a, b) => a.position - b.position)[0];
+  return rightPoint && leftPoint ? { left: leftPoint, right: rightPoint } : null;
+});
+
+const canvasAlpha = () =>
+  page.evaluate(() => {
+    const canvas = document.querySelector(".cava-stage canvas");
+    if (!canvas) {
+      return { left: 0, right: 0 };
+    }
+    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    let left = 0;
+    let right = 0;
+    for (let y = 0; y < canvas.height; y += 2) {
+      for (let x = 0; x < canvas.width; x += 2) {
+        const alpha = pixels[(y * canvas.width + x) * 4 + 3];
+        if (x < canvas.width * 0.3) {
+          left += alpha;
+        } else if (x > canvas.width * 0.7) {
+          right += alpha;
+        }
+      }
+    }
+    return { left, right };
+  });
+
+if (cavaPoints) {
+  const { left, right } = cavaPoints;
+  const middle = {
+    x: (left.x + right.x) / 2,
+    y: (left.y + right.y) / 2,
+  };
+  const beforeAlpha = await canvasAlpha();
+  const beforeBounds = await page.evaluate(() =>
+    document.querySelector(".cava-surface")?.getBoundingClientRect().toJSON(),
+  );
+  await page.mouse.move(right.x, right.y);
+  await page.mouse.down();
+  for (let step = 1; step <= 18; step += 1) {
+    await page.mouse.move(
+      right.x + ((middle.x - right.x) * step) / 18,
+      right.y + ((middle.y - right.y) * step) / 18,
+    );
+    await page.waitForTimeout(12);
+  }
+  const duringAlpha = await canvasAlpha();
   report.cavaDrag = await page.evaluate(() => {
-    const stage = document.querySelector(".cava-stage");
-    const root = document.querySelector(".lyrics-view");
+    const surface = document.querySelector(".cava-surface");
     return {
-      followX: root ? getComputedStyle(root).getPropertyValue("--cava-follow-x") : null,
-      followY: root ? getComputedStyle(root).getPropertyValue("--cava-follow-y") : null,
-      wipe: root ? getComputedStyle(root).getPropertyValue("--cava-wipe") : null,
-      stageTransform: stage ? getComputedStyle(stage).transform : null,
+      wipe: surface?.dataset.cavaWipe || null,
+      direction: surface?.dataset.cavaDirection || null,
+      surfaceTransform: surface ? getComputedStyle(surface).transform : null,
+      surfaceBounds: surface?.getBoundingClientRect().toJSON(),
       selection: window.getSelection()?.toString() || "",
     };
   });
+  report.cavaDrag.beforeBounds = beforeBounds;
+  report.cavaDrag.leftPaintedBefore = beforeAlpha.left;
+  report.cavaDrag.rightPaintedBefore = beforeAlpha.right;
+  report.cavaDrag.leftPaintedDuring = duringAlpha.left;
+  report.cavaDrag.rightPaintedDuring = duringAlpha.right;
   await page.screenshot({ path: `${outputDir}/05-cava-drag.png` });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  report.afterPartialSwipe = await page.evaluate(() => ({
+    cava: localStorage.getItem("roxy:cava-enabled"),
+    wipe: document.querySelector(".cava-surface")?.dataset.cavaWipe || null,
+  }));
+
+  await page.mouse.move(right.x, right.y);
+  await page.mouse.down();
+  for (let step = 1; step <= 24; step += 1) {
+    await page.mouse.move(
+      right.x + ((left.x - right.x) * step) / 24,
+      right.y + ((left.y - right.y) * step) / 24,
+    );
+    await page.waitForTimeout(10);
+  }
   await page.mouse.up();
   await page.waitForTimeout(500);
 }
 
 report.afterSwipeClose = await page.evaluate(() => ({
   cava: localStorage.getItem("roxy:cava-enabled"),
-  stage: Boolean(document.querySelector(".cava-stage")),
+  surfaceClass: document.querySelector(".cava-surface")?.className,
   hint: document.querySelector(".cava-return-hint")?.innerText,
 }));
 await page.screenshot({ path: `${outputDir}/06-cava-off.png` });
 
-if (lyricsBox) {
-  const start = { x: lyricsBox.x + lyricsBox.width * 0.18, y: lyricsBox.y + lyricsBox.height * 0.9 };
-  const end = { x: lyricsBox.x + lyricsBox.width * 0.82, y: lyricsBox.y + lyricsBox.height * 0.24 };
-  await page.mouse.move(start.x, start.y);
+if (cavaPoints) {
+  const { left, right } = cavaPoints;
+  await page.mouse.move(left.x, left.y);
   await page.mouse.down();
-  for (let step = 1; step <= 12; step += 1) {
+  for (let step = 1; step <= 24; step += 1) {
     await page.mouse.move(
-      start.x + ((end.x - start.x) * step) / 12,
-      start.y + ((end.y - start.y) * step) / 12,
+      left.x + ((right.x - left.x) * step) / 24,
+      left.y + ((right.y - left.y) * step) / 24,
     );
-    await page.waitForTimeout(20);
+    await page.waitForTimeout(10);
   }
   await page.mouse.up();
   await page.waitForTimeout(500);
@@ -175,8 +250,18 @@ if (lyricsBox) {
 
 report.afterSwipeOpen = await page.evaluate(() => ({
   cava: localStorage.getItem("roxy:cava-enabled"),
-  stage: Boolean(document.querySelector(".cava-stage")),
+  surfaceClass: document.querySelector(".cava-surface")?.className,
 }));
+
+await page.mouse.move(1500, 150);
+await page.mouse.down();
+await page.mouse.move(300, 780, { steps: 16 });
+report.cavaOutsideGesture = await page.evaluate(() => ({
+  wipe: document.querySelector(".cava-surface")?.dataset.cavaWipe || null,
+  cava: localStorage.getItem("roxy:cava-enabled"),
+  selection: window.getSelection()?.toString() || "",
+}));
+await page.mouse.up();
 
 await page.locator(".transport-skip").nth(1).click();
 await page.waitForTimeout(250);

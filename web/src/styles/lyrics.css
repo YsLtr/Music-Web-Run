@@ -1,6 +1,4 @@
 .lyrics-view {
-  --cava-wipe: 0%;
-  --summon-progress: 0%;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -389,17 +387,7 @@
   animation-delay: -1.4s;
 }
 
-.lyrics-view.is-cava-dragging {
-  cursor: grabbing;
-  user-select: none;
-}
-
-.lyrics-view.is-cava-holding {
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.is-cava-dragging .lyrics-scroll {
+.cava-surface.is-cava-dragging {
   cursor: grabbing;
 }
 

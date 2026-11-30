@@ -87,9 +87,6 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView, onHoverChang
           <span className="vinyl-sheen" aria-hidden="true" />
           <span className="vinyl-hole" aria-hidden="true" />
         </span>
-        <span className="vinyl-edge-label" aria-hidden="true">
-          {view === "lyrics" ? "BACK" : "LYRICS"}
-        </span>
       </button>
     </div>
   );
