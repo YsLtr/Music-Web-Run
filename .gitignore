@@ -1,0 +1,12 @@
+.DS_Store
+.env
+*.log
+.cache/
+.tools/
+bin/
+coverage/
+/roxy-player
+/roxy-player-*
+web/.vite/
+web/dist/
+web/node_modules/

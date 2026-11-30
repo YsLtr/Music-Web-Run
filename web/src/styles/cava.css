@@ -1,0 +1,218 @@
+.cava-stage {
+  position: absolute;
+  bottom: -5%;
+  left: -31%;
+  z-index: 5;
+  width: 162%;
+  height: clamp(205px, 42vh, 380px);
+  pointer-events: none;
+  transform:
+    translate3d(var(--cava-follow-x, 0px), var(--cava-follow-y, 0px), 0)
+    rotate(-17deg);
+  transform-origin: 50% 100%;
+  opacity: 0.98;
+  transition:
+    transform 380ms var(--ease-out),
+    opacity 220ms var(--ease-out);
+  mask-image: linear-gradient(
+    225deg,
+    transparent 0%,
+    transparent var(--cava-wipe, 0%),
+    #000 calc(var(--cava-wipe, 0%) + 24%)
+  );
+  -webkit-mask-image: linear-gradient(
+    225deg,
+    transparent 0%,
+    transparent var(--cava-wipe, 0%),
+    #000 calc(var(--cava-wipe, 0%) + 24%)
+  );
+}
+
+.cava-blur {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cava-blur-soft {
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 20%,
+    #000 78%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 20%,
+    #000 78%,
+    transparent 100%
+  );
+}
+
+.cava-blur-deep {
+  mask-image: linear-gradient(
+    180deg,
+    transparent 8%,
+    #000 35%,
+    #000 64%,
+    transparent 92%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 8%,
+    #000 35%,
+    #000 64%,
+    transparent 92%
+  );
+}
+
+.cava-stage canvas {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 15px rgb(var(--accent-rgb) / 0.14));
+}
+
+.cava-glow {
+  position: absolute;
+  inset: 20% 11% 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 48% 74%, rgb(var(--accent-rgb) / 0.13), transparent 57%),
+    radial-gradient(ellipse at 72% 70%, rgb(var(--secondary-rgb) / 0.08), transparent 46%);
+  filter: blur(25px);
+}
+
+.cava-reflection {
+  position: absolute;
+  right: 4%;
+  bottom: 8%;
+  left: 4%;
+  z-index: 1;
+  height: 28%;
+  pointer-events: none;
+  opacity: 0.3;
+  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.09), transparent 78%);
+  filter: blur(9px);
+}
+
+.is-cava-dragging .cava-stage {
+  opacity: 0.62;
+  filter: saturate(0.7);
+  transition: none;
+}
+
+.is-cava-holding .cava-stage {
+  transition: none;
+}
+
+.cava-hint {
+  position: absolute;
+  right: clamp(18px, 3vw, 34px);
+  bottom: clamp(14px, 2.4vh, 24px);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: rgb(242 235 224 / 0.32);
+  font-size: 7px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-out);
+}
+
+.is-cava-dragging .cava-hint {
+  opacity: 0.35;
+}
+
+.cava-mark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 19px;
+  padding: 0 7px;
+  color: var(--accent);
+  font-size: 6.5px;
+  font-weight: 720;
+  letter-spacing: 0.16em;
+  border: 1px solid rgb(var(--accent-rgb) / 0.22);
+  border-radius: 999px;
+  background: rgb(var(--accent-rgb) / 0.045);
+}
+
+.cava-return-hint {
+  position: absolute;
+  bottom: clamp(15px, 2.5vh, 25px);
+  left: clamp(17px, 3vw, 32px);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 9px 12px 10px;
+  gap: 4px;
+  overflow: hidden;
+  color: rgb(242 235 224 / 0.46);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgb(13 16 18 / 0.72);
+  backdrop-filter: blur(10px);
+  transition:
+    color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+
+.cava-return-hint:hover {
+  color: var(--ink-soft);
+  border-color: rgb(var(--accent-rgb) / 0.22);
+}
+
+.cava-return-hint::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--summon-progress, 0%);
+  height: 1px;
+  background: linear-gradient(90deg, var(--secondary), var(--accent));
+  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.4);
+}
+
+@media (max-width: 900px) {
+  .cava-hint {
+    right: 18px;
+  }
+
+  .cava-hint > span:last-child {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .cava-stage {
+    left: -48%;
+    width: 196%;
+    height: 230px;
+    bottom: 1%;
+  }
+
+  .cava-return-hint {
+    left: 14px;
+    bottom: 14px;
+    max-width: calc(100% - 42px);
+    font-size: 7px;
+  }
+
+  .cava-hint {
+    right: 14px;
+    bottom: 14px;
+  }
+}

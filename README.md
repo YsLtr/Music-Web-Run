@@ -1,0 +1,244 @@
+# Roxy Player
+
+一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
+
+当前测试环境在 6 首曲目的曲库下测得服务端 RSS 约 **14 MiB**、峰值约 **14.2 MiB**，低于 50 MB 目标。浏览器端生产包约 **49 KB JS + 40 KB CSS**（gzip 约 18 KB + 9 KB）。
+
+## 功能
+
+- 扫描本地音乐目录，读取标题、艺术家、专辑、内嵌封面和内嵌 LRC。
+- 进入页面只请求静态资源、曲库列表和封面；选中歌曲后才请求音频。
+- 支持 HTTP Range，适合浏览器拖动进度和 CDN 分片回源。
+- 左侧竖向播放进度条；桌面宽度下唱片尺寸取其可视高度的 2/3，并与进度条中心对齐。
+- 曲库默认露出唱片 1/7；悬停拉到 2/5，列表同步右移让位；歌词页保持 2/5。
+- 窄屏会把唱片限制在主区域宽度的 56% 以内，并为歌词预留唱片安全区。
+- 点击唱片切换歌词视图。歌词背景使用当前封面的整体印象色并做模糊处理。
+- 动态主题从封面整体平均色提取，默认无歌曲时使用洛琪希蓝发色系。
+- CAVA 风格频谱由 Web Audio API 生成，放置在歌词下方，倾角 17°。
+- CAVA 区域对歌词做渐变模糊，拖动时冻结频谱并跟随指针，完整划过关闭，反向划动开启。
+- 歌词文字不可选中，避免与 CAVA 手势冲突。
+- 支持键盘：`Space`/`K` 播放暂停，`←`/`→` 快退快进，`P`/`N` 上一首/下一首，`L` 歌词，`C` CAVA，`Esc` 返回曲库。
+
+## 技术选择
+
+- **服务端：Go 标准库 + `dhowden/tag` + `golang.org/x/image`**
+  - 单文件部署，无 CGO，交叉编译方便。
+  - 元数据扫描、封面缓存、LRC 缓存、Range 串流都在一个进程内完成。
+  - 音频从不整段读入服务端内存。
+- **前端：Preact + Vite + 原生 CSS/Canvas**
+  - 运行时不是 SvelteKit/Next 之类的 Node 服务。
+  - 无 UI 框架运行时膨胀，频谱只使用一个 Canvas 和 30 fps 节流。
+
+## 快速开始
+
+构建依赖：
+
+- Go 1.26+（当前 Makefile 会优先使用 `.tools/go/bin/go`）
+- Node.js 20.19+ 与 npm
+
+```bash
+make deps
+make build
+./bin/roxy-player -music "$HOME/音乐" -cache "$HOME/.cache/roxy-player"
+```
+
+打开 `http://设备地址:8090/`。
+
+如果系统还没有 Go，可执行：
+
+```bash
+make bootstrap-go
+make build
+```
+
+为 S905L 一类设备交叉编译：
+
+```bash
+make build-arm64
+make build-armv7
+```
+
+产物在 `bin/`，均为静态链接。把对应的 `roxy-player-linux-arm64` 或
+`roxy-player-linux-armv7` 部署到目标机即可，不需要在目标机安装 Go 或 Node。
+
+## 配置
+
+命令行参数均有对应的 `ROXY_*` 环境变量。
+
+| 参数 | 环境变量 | 默认值 |
+| --- | --- | --- |
+| `-addr` | `ROXY_ADDR` | `0.0.0.0:8090` |
+| `-music` | `ROXY_MUSIC_DIR` | `~/Music`、`~/音乐`、`~/music` 中第一个存在的目录 |
+| `-cache` | `ROXY_CACHE_DIR` | `~/.cache/roxy-player` |
+| `-name` | `ROXY_APP_NAME` | `Roxy Player` |
+| `-base-path` | `ROXY_BASE_PATH` | `/` |
+| `-cors-origin` | `ROXY_CORS_ORIGIN` | `*` |
+| `-memory-mb` | `ROXY_MEMORY_MB` | `40` |
+| `-log-level` | `ROXY_LOG_LEVEL` | `info` |
+
+示例：
+
+```bash
+ROXY_MUSIC_DIR=/srv/music \
+ROXY_CACHE_DIR=/var/cache/roxy-player \
+ROXY_ADDR=127.0.0.1:8090 \
+./bin/roxy-player
+```
+
+重新扫描曲库：
+
+```bash
+kill -HUP "$(pgrep -x roxy-player)"
+```
+
+## 音乐与元数据
+
+支持扩展名：
+
+`.mp3`、`.flac`、`.m4a`、`.aac`、`.ogg`、`.oga`、`.opus`、`.wav`、`.weba`
+
+读取规则：
+
+- 封面：ID3 APIC、FLAC PICTURE、MP4 `covr` 等标签内嵌图。
+- 歌词：ID3 `USLT`/`SYNCEDLYRICS`、FLAC/Vorbis `LYRICS`/`UNSYNCEDLYRICS`、MP4 `©lyr` 等。
+- LRC：解析 `[mm:ss.xx]`、`[offset:]`、同一时间戳的双语行和增强型逐字标签。
+- 无时间戳的纯文本歌词按静态文本显示。
+- 不从文件夹读取 `.lrc` 旁车文件；需求以“音乐文件内嵌 lrc”为准。
+
+服务启动时会顺序扫描标签，封面原始图与歌词文本写入磁盘缓存。封面按需生成 192px 缩略图和 720px 大图，最多同时处理两张，避免低内存设备出现并发峰值。
+
+## 目录结构
+
+```text
+main.go                     HTTP 服务、配置、信号与优雅退出
+internal/library/           扫描、标签读取、缓存索引
+internal/artwork/           封面缩略图、占位封面
+internal/server/            路由、缓存头、Range、JSON API
+web/src/                    Preact 界面、歌词、CAVA、主题
+deploy/                     systemd 与 Nginx 示例
+scripts/browser-smoke.mjs   可选的无头浏览器回归脚本
+```
+
+## API
+
+```text
+GET /api/library
+GET /api/tracks/{id}/cover?size=thumb|large
+GET /api/tracks/{id}/lyrics
+GET /api/tracks/{id}/audio
+GET /healthz
+```
+
+缓存策略：
+
+| 路径 | 缓存 |
+| --- | --- |
+| `/assets/*` | `public, max-age=31536000, immutable` |
+| `/` 与 `index.html` | `no-cache` |
+| `/api/library` | `no-cache` + ETag |
+| `/api/tracks/*/cover` | 7 天 + ETag，URL 带封面版本参数 |
+| `/api/tracks/*/lyrics` | 1 天 + ETag |
+| `/api/tracks/*/audio` | 1 天 + ETag，支持 Range |
+
+## 部署
+
+### systemd
+
+示例单元在 `deploy/roxy-player.service`。默认假设：
+
+- 程序：`/opt/roxy-player/roxy-player`
+- 音乐：`/srv/music`
+- 缓存：`/var/cache/roxy-player`
+- 运行用户：`roxy`
+- 监听：`127.0.0.1:8090`，由 Caddy/Nginx/EdgeOne 对外
+
+创建用户和目录后，按本机策略安装：
+
+```bash
+pkexec /usr/bin/install -Dm755 bin/roxy-player /opt/roxy-player/roxy-player
+pkexec /usr/bin/install -Dm644 deploy/roxy-player.service /etc/systemd/system/roxy-player.service
+pkexec /usr/bin/systemctl daemon-reload
+pkexec /usr/bin/systemctl enable --now roxy-player
+```
+
+修改曲库后无需重启：
+
+```bash
+pkexec /usr/bin/systemctl reload roxy-player
+```
+
+### 反向代理
+
+Nginx 示例见 `deploy/nginx-roxy.conf`。它对音频保留 Range 与 `If-Range`，关闭响应缓冲，让长音频按需回源。
+
+## CDN
+
+页面可直接由 CDN 回源整个站点，也可以只把 Vite 静态资源放上 CDN。
+
+### 整站回源
+
+推荐。把 CDN 域名回源到 Nginx 或 Go 服务，保留源站响应头即可。重要设置：
+
+- 保留查询字符串，封面/音频 URL 带文件版本参数，文件更新会自动失效。
+- 开启 Range 透传和分片回源。
+- 不要缓存 `/`、`/api/library`、`/healthz`。
+- 封面缓存 7 天，音频缓存 1 天；若希望手动刷新，可在更新后按 URL 预热/清除。
+- 保留 `Access-Control-Allow-Origin`，否则浏览器无法用封面 Canvas 取色。
+
+### 独立静态资源 CDN
+
+构建时指定资源前缀：
+
+```bash
+cd web
+ROXY_PUBLIC_BASE='https://cdn.example.com/roxy/' npm run build
+cd ..
+```
+
+然后把 `web/dist/` 下的内容上传到 CDN 对应路径，并且仍由 Go 提供相同路径下的 `index.html`。前端 API 始终相对页面地址解析，因此 API 不会误发到静态 CDN。若站点部署在子路径：
+
+```bash
+cd web
+ROXY_PUBLIC_BASE=/music/ npm run build
+cd ..
+./bin/roxy-player -base-path /music/
+```
+
+## 资源与安全
+
+- 这是公共播放器，没有内置登录或上传功能。若不应公开，请在反向代理层加 Basic Auth、IP 白名单或访问策略。
+- 不跟随音乐目录中的符号链接，避免通过链接暴露曲库之外的文件。
+- API 不返回绝对路径；音频与封面只能通过稳定 track ID 访问。
+- TLS 建议在反向代理/CDN 终止。
+- `MemoryMax=64M` 和 `-memory-mb 40` 会给服务一个安全上限；如果曲库封面极大，先观察 `VmHWM` 再放宽。
+
+## 开发与验证
+
+```bash
+make check
+make test
+```
+
+可选浏览器回归脚本需要本机有 Brave/Chromium、`playwright-core`，并先启动 Roxy Player。它会验证：
+
+- 曲库加载、播放请求、唱片尺寸/位置、列表让位
+- 歌词切换、无歌词清空、CAVA 渐变模糊与手势开关
+- 歌词不可选中、封面整体取色
+
+```bash
+mkdir -p .tools/browser-test
+cd .tools/browser-test
+npm init -y
+npm install playwright-core
+cp ../../scripts/browser-smoke.mjs .
+node browser-smoke.mjs
+```
+
+可用 `ROXY_URL`、`ROXY_SHOTS`、`ROXY_BROWSER` 覆盖测试地址、截图目录和浏览器路径。
+
+## 已知边界
+
+- 扫描刷新通过 `SIGHUP` 或重启完成，不自动监听文件系统。
+- 读取的是标签内嵌歌词；不扫描同名 `.lrc` 文件。
+- 目标浏览器的音频格式支持决定实际播放：现代 Chrome/Firefox 对 MP3、FLAC、Ogg/Opus、M4A 支持较好。
+- 独立资源 CDN 需要正确上传构建产物；API 和封面仍由 Go 源站提供，除非整站回源。

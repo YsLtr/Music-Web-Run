@@ -1,0 +1,233 @@
+.vinyl-float {
+  position: absolute;
+  top: var(--vinyl-center-y, 50%);
+  left: var(--vinyl-rail-edge, var(--rail-width));
+  z-index: 12;
+  width: var(--vinyl-size, clamp(240px, 30vw, 420px));
+  aspect-ratio: 1;
+  pointer-events: none;
+  transform: translate(-60%, -50%);
+  animation: vinyl-emerge 640ms var(--ease-out) both;
+}
+
+.vinyl-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  pointer-events: auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  transform: translateX(0);
+  transition:
+    transform 360ms var(--ease-out),
+    filter 260ms var(--ease-out);
+}
+
+.vinyl-button:hover {
+  filter: brightness(1.08);
+}
+
+.app-shell:not(.is-lyrics-mode) .vinyl-button {
+  transform: translateX(-25.714%);
+}
+
+.app-shell:not(.is-lyrics-mode).is-vinyl-open .vinyl-button {
+  transform: translateX(0);
+}
+
+.vinyl-button:focus-visible {
+  outline-offset: 8px;
+}
+
+.vinyl-shadow {
+  position: absolute;
+  right: -3%;
+  bottom: -4%;
+  left: -3%;
+  height: 36%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.18) 44%, transparent 72%);
+  filter: blur(18px);
+  pointer-events: none;
+  transform: translateY(12%);
+}
+
+.vinyl-record {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.13);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 28%, rgb(255 255 255 / 0.13), transparent 9%),
+    repeating-radial-gradient(circle at 50% 50%, #080a0c 0 2px, #111417 2.7px, #080a0c 3.5px, #0e1113 4.5px);
+  box-shadow:
+    0 28px 65px rgb(0 0 0 / 0.46),
+    0 3px 12px rgb(0 0 0 / 0.4),
+    inset 0 0 0 1px rgb(255 255 255 / 0.025),
+    inset 0 0 50px rgb(0 0 0 / 0.64);
+  animation: vinyl-spin 17s linear infinite;
+  animation-play-state: paused;
+}
+
+.vinyl-button.is-playing .vinyl-record {
+  animation-play-state: running;
+}
+
+.vinyl-button.is-lyrics .vinyl-record {
+  border-color: rgb(var(--accent-rgb) / 0.42);
+  box-shadow:
+    0 28px 65px rgb(0 0 0 / 0.46),
+    0 0 0 5px rgb(var(--accent-rgb) / 0.04),
+    0 0 58px rgb(var(--accent-rgb) / 0.16),
+    inset 0 0 50px rgb(0 0 0 / 0.6);
+}
+
+.vinyl-picture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
+  opacity: 0.76;
+  transform: scale(1.015);
+}
+
+.vinyl-picture .vinyl-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(1.02) contrast(1.03) brightness(0.82);
+}
+
+.vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 0 17%,
+      rgb(0 0 0 / 0.12) 24%,
+      rgb(0 0 0 / 0.36) 46%,
+      rgb(255 255 255 / 0.025) 65%,
+      rgb(0 0 0 / 0.4) 100%
+    ),
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      transparent 0 3px,
+      rgb(0 0 0 / 0.27) 3.4px,
+      transparent 4.2px
+    );
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.035),
+    inset 0 0 35px rgb(0 0 0 / 0.34);
+}
+
+.vinyl-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.42;
+  background:
+    conic-gradient(
+      from 42deg,
+      transparent 0 7%,
+      rgb(255 255 255 / 0.11) 11%,
+      transparent 18% 43%,
+      rgb(255 255 255 / 0.045) 49%,
+      transparent 56% 79%,
+      rgb(255 255 255 / 0.08) 83%,
+      transparent 90%
+    );
+  mix-blend-mode: screen;
+}
+
+.vinyl-hole {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: clamp(10px, 1.2vw, 17px);
+  height: clamp(10px, 1.2vw, 17px);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 50%;
+  pointer-events: none;
+  background: #080a0c;
+  box-shadow:
+    0 0 0 4px rgb(0 0 0 / 0.28),
+    0 0 14px rgb(0 0 0 / 0.8);
+  transform: translate(-50%, -50%);
+}
+
+.vinyl-edge-label {
+  position: absolute;
+  right: 7%;
+  bottom: 25%;
+  z-index: 4;
+  color: rgb(255 250 241 / 0.64);
+  font-size: clamp(7px, 0.6vw, 10px);
+  font-weight: 680;
+  letter-spacing: 0.22em;
+  pointer-events: none;
+  text-shadow: 0 1px 7px rgb(0 0 0 / 0.75);
+  transition: color 180ms var(--ease-out);
+  writing-mode: vertical-rl;
+}
+
+.vinyl-button:hover .vinyl-edge-label,
+.vinyl-button.is-lyrics .vinyl-edge-label {
+  color: var(--secondary);
+}
+
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes vinyl-emerge {
+  from {
+    opacity: 0;
+    translate: -10% 12px;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .vinyl-float {
+    width: var(--vinyl-size, clamp(208px, 46vw, 280px));
+  }
+
+  .vinyl-edge-label {
+    right: 5%;
+  }
+}
+
+@media (max-width: 480px) {
+  .vinyl-float {
+    width: var(--vinyl-size, 206px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vinyl-record {
+    animation: none;
+  }
+}

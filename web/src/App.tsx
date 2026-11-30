@@ -1,0 +1,174 @@
+import type { CSSProperties } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { LibraryView } from "./components/LibraryView";
+import { LyricsView } from "./components/LyricsView";
+import { TopBar } from "./components/TopBar";
+import { TransportRail } from "./components/TransportRail";
+import { VinylPlayer } from "./components/VinylPlayer";
+import { useCavaPreference } from "./hooks/useCavaPreference";
+import { useLibrary } from "./hooks/useLibrary";
+import { usePlayer } from "./hooks/usePlayer";
+import { useTheme } from "./hooks/useTheme";
+import { themeVariables } from "./lib/colors";
+import type { ViewMode } from "./types";
+
+export function App() {
+  const { library, loading, error: libraryError, reload } = useLibrary();
+  const tracks = library?.tracks ?? [];
+  const appName = library?.app ?? "Roxy Player";
+  const player = usePlayer(tracks, appName);
+  const [view, setView] = useState<ViewMode>("library");
+  const [vinylOpen, setVinylOpen] = useState(false);
+  const [cavaEnabled, setCavaEnabled] = useCavaPreference();
+  const theme = useTheme(player.currentTrack);
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = player.currentTime;
+  const hasCurrent = Boolean(player.currentTrack);
+
+  const toggleView = () => {
+    if (!player.currentTrack) {
+      return;
+    }
+    setView((current) => (current === "library" ? "lyrics" : "library"));
+  };
+
+  const selectTrack = (index: number) => {
+    if (index === player.currentIndex) {
+      player.toggle();
+      return;
+    }
+    player.playTrack(index, true);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.isContentEditable ||
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT"
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (event.code === "Space" || key === "k") {
+        event.preventDefault();
+        player.toggle();
+      } else if (key === "arrowright") {
+        if (player.currentTrack) {
+          event.preventDefault();
+          player.seek(currentTimeRef.current + 5);
+        }
+      } else if (key === "arrowleft") {
+        if (player.currentTrack) {
+          event.preventDefault();
+          player.seek(currentTimeRef.current - 5);
+        }
+      } else if (key === "n") {
+        player.next();
+      } else if (key === "p") {
+        player.previous();
+      } else if (key === "l") {
+        if (hasCurrent) {
+          toggleView();
+        }
+      } else if (key === "c") {
+        setCavaEnabled((value) => !value);
+      } else if (key === "escape") {
+        setView("library");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle, setCavaEnabled]);
+
+  const themeStyle = themeVariables(theme) as unknown as CSSProperties;
+
+  const libraryElement = useMemo(
+    () => (
+      <LibraryView
+        tracks={tracks}
+        totalBytes={library?.totalBytes ?? 0}
+        currentIndex={player.currentIndex}
+        isPlaying={player.isPlaying}
+        loading={loading}
+        error={libraryError}
+        onSelect={selectTrack}
+        onReload={reload}
+      />
+    ),
+    [
+      tracks,
+      library?.totalBytes,
+      player.currentIndex,
+      player.isPlaying,
+      loading,
+      libraryError,
+      reload,
+    ],
+  );
+
+  return (
+    <div
+      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${vinylOpen ? "is-vinyl-open" : ""} ${player.currentTrack ? "has-vinyl" : ""}`}
+      style={themeStyle}
+    >
+      <TransportRail player={player} tracks={tracks} />
+      {player.currentTrack ? (
+        <VinylPlayer
+          track={player.currentTrack}
+          isPlaying={player.isPlaying}
+          view={view}
+          onToggleView={toggleView}
+          onHoverChange={setVinylOpen}
+        />
+      ) : null}
+      <main className="main-stage">
+        <TopBar
+          appName={appName}
+          count={tracks.length}
+          currentTrack={player.currentTrack}
+          view={view}
+          onToggleView={toggleView}
+        />
+        {view === "lyrics" && player.currentTrack ? (
+          <LyricsView
+            key={player.currentTrack.id}
+            track={player.currentTrack}
+            currentTime={player.currentTime}
+            duration={player.duration}
+            isPlaying={player.isPlaying}
+            analyser={player.analyser}
+            theme={theme}
+            cavaEnabled={cavaEnabled}
+            onCavaChange={setCavaEnabled}
+            onSeek={player.seek}
+          />
+        ) : (
+          libraryElement
+        )}
+      </main>
+
+      <div className="screen-vignette" aria-hidden="true" />
+      <div className="sr-only" aria-live="polite">
+        {player.currentTrack
+          ? `${player.isPlaying ? "正在播放" : "已暂停"} ${player.currentTrack.title}`
+          : "尚未选择歌曲"}
+      </div>
+
+      {player.error ? (
+        <div className="error-toast" role="alert">
+          <span>{player.error}</span>
+          <button type="button" onClick={player.clearError} aria-label="关闭错误提示">
+            ×
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

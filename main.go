@@ -1,0 +1,214 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"roxy-player/internal/library"
+	"roxy-player/internal/server"
+)
+
+//go:embed all:web/dist
+var webAssets embed.FS
+
+var version = "dev"
+
+type config struct {
+	addr     string
+	musicDir string
+	cacheDir string
+	appName  string
+	basePath string
+	cors     string
+	memoryMB int
+	logLevel string
+	showVer  bool
+}
+
+func main() {
+	cfg := parseConfig()
+	if cfg.showVer {
+		fmt.Printf("roxy-player %s (%s %s/%s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+		return
+	}
+
+	logger := newLogger(cfg.logLevel)
+	slog.SetDefault(logger)
+	if cfg.memoryMB > 0 {
+		debug.SetMemoryLimit(int64(cfg.memoryMB) << 20)
+		debug.SetGCPercent(60)
+	}
+
+	store := library.NewStore(cfg.musicDir, cfg.cacheDir, logger)
+	if err := store.Reload(); err != nil {
+		logger.Error("initial music scan failed", "error", err)
+		os.Exit(1)
+	}
+
+	distribution, err := fs.Sub(webAssets, "web/dist")
+	if err != nil {
+		logger.Error("cannot open embedded web assets", "error", err)
+		os.Exit(1)
+	}
+	handler, err := server.New(server.Options{
+		Assets:     distribution,
+		Library:    store,
+		CacheDir:   cfg.cacheDir,
+		AppName:    cfg.appName,
+		Version:    version,
+		BasePath:   cfg.basePath,
+		CORSOrigin: cfg.cors,
+		Logger:     logger,
+	})
+	if err != nil {
+		logger.Error("cannot initialize web server", "error", err)
+		os.Exit(1)
+	}
+
+	httpServer := &http.Server{
+		Addr:              cfg.addr,
+		Handler:           handler.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       75 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	reload := make(chan os.Signal, 1)
+	signal.Notify(reload, syscall.SIGHUP)
+	defer signal.Stop(reload)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-reload:
+				logger.Info("reloading music library")
+				if err := store.Reload(); err != nil {
+					logger.Error("music library reload failed; keeping previous index", "error", err)
+				}
+			}
+		}
+	}()
+
+	serverErrors := make(chan error, 1)
+	go func() {
+		logger.Info(
+			"roxy player listening",
+			"addr", cfg.addr,
+			"music_dir", filepath.Clean(cfg.musicDir),
+			"cache_dir", filepath.Clean(cfg.cacheDir),
+			"base_path", cfg.basePath,
+			"version", version,
+		)
+		serverErrors <- httpServer.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErrors:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("http server stopped unexpectedly", "error", err)
+			os.Exit(1)
+		}
+	case <-ctx.Done():
+		shutdownContext, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
+			logger.Warn("graceful shutdown timed out", "error", err)
+			_ = httpServer.Close()
+		}
+	}
+}
+
+func parseConfig() config {
+	home, _ := os.UserHomeDir()
+	defaultMusic := firstDirectory(
+		filepath.Join(home, "Music"),
+		filepath.Join(home, "音乐"),
+		filepath.Join(home, "music"),
+	)
+	if defaultMusic == "" {
+		defaultMusic = "music"
+	}
+	defaultCache := filepath.Join(home, ".cache", "roxy-player")
+	if cache, err := os.UserCacheDir(); err == nil {
+		defaultCache = filepath.Join(cache, "roxy-player")
+	}
+
+	cfg := config{}
+	flag.StringVar(&cfg.addr, "addr", envDefault("ROXY_ADDR", "0.0.0.0:8090"), "HTTP listen address")
+	flag.StringVar(&cfg.musicDir, "music", envDefault("ROXY_MUSIC_DIR", defaultMusic), "music library directory")
+	flag.StringVar(&cfg.cacheDir, "cache", envDefault("ROXY_CACHE_DIR", defaultCache), "artwork and lyrics cache directory")
+	flag.StringVar(&cfg.appName, "name", envDefault("ROXY_APP_NAME", "Roxy Player"), "public application name")
+	flag.StringVar(&cfg.basePath, "base-path", envDefault("ROXY_BASE_PATH", "/"), "URL prefix, for example /music/")
+	flag.StringVar(&cfg.cors, "cors-origin", envDefault("ROXY_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
+	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("ROXY_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
+	flag.StringVar(&cfg.logLevel, "log-level", envDefault("ROXY_LOG_LEVEL", "info"), "debug, info, warn, or error")
+	flag.BoolVar(&cfg.showVer, "version", false, "print version and exit")
+	flag.Parse()
+
+	if cfg.memoryMB < 0 {
+		cfg.memoryMB = 0
+	}
+	return cfg
+}
+
+func newLogger(level string) *slog.Logger {
+	var parsed slog.Level
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug":
+		parsed = slog.LevelDebug
+	case "warn", "warning":
+		parsed = slog.LevelWarn
+	case "error":
+		parsed = slog.LevelError
+	default:
+		parsed = slog.LevelInfo
+	}
+	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: parsed}))
+}
+
+func envDefault(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func firstDirectory(candidates ...string) string {
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return ""
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#141719" />
+    <meta name="description" content="Roxy Player — 本地音乐库与嵌入歌词播放器" />
+    <title>Roxy Player</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <style>
+      html, body, #app { height: 100%; margin: 0; background: #141719; }
+      body { color: #f1eadf; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+      .boot { height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 65% 20%, #20272b, #121516 70%); }
+      .boot-mark { width: 44px; height: 44px; border: 1px solid #4aaed2; border-radius: 50%; position: relative; animation: boot-spin 4s linear infinite; }
+      .boot-mark::before, .boot-mark::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid rgba(126, 210, 230, .32); inset: 6px; }
+      .boot-mark::after { inset: 13px; background: #7ed2e6; border: 0; }
+      @keyframes boot-spin { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) { .boot-mark { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="app"><div class="boot"><div class="boot-mark"></div></div></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
