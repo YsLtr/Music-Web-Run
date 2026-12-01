@@ -119,6 +119,7 @@ try {
       cavaRender: cava?.dataset.cavaRender,
       cavaTransform: cava ? getComputedStyle(cava).transform : null,
       cavaBarFilter: firstBar ? getComputedStyle(firstBar).filter : null,
+      cavaBarBackground: firstBar ? getComputedStyle(firstBar).backgroundImage : null,
       cavaBarHasInlineBackground: [...document.querySelectorAll(".cava-bar")].some(
         (bar) => Boolean(bar.style.backgroundImage),
       ),
@@ -141,8 +142,9 @@ try {
   assert.equal(report.library.listHeaderCount, 0, "音乐列表列头应已删除");
   assert.equal(report.library.subtitlesRepeatAlbum, false, "曲目副标题不应重复显示专辑名");
   assert.ok(
-    report.library.rowUnderlineWidth < report.library.rowWidth * 0.2,
-    "每行底衬应为短横线而非整行分隔线",
+    report.library.rowUnderlineWidth > 180 &&
+      report.library.rowUnderlineWidth < report.library.rowWidth * 0.35,
+    "每行底衬应为居中的长横线而非整行分隔线",
   );
   assert.ok(
     Math.abs(report.library.rowUnderlineCenterOffset - report.library.rowHalfWidth) < 2,
@@ -153,9 +155,14 @@ try {
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
   assert.equal(report.library.cavaHints, 0, "不应保留 CAVA 标记或说明");
   assert.equal(report.library.cavaMasks, 0, "不应保留 CAVA 模糊遮罩");
-  assert.equal(report.library.cavaRender, "neutral-dispersion", "CAVA 应使用无色透视色散渲染");
-  assert.match(report.library.cavaTransform, /^matrix3d\(/, "CAVA 应启用透视变换");
+  assert.equal(report.library.cavaRender, "flat-offset", "CAVA 应使用平面中性叠层渲染");
+  assert.match(report.library.cavaTransform, /^matrix\(/, "CAVA 应为平面 2D 变换");
   assert.equal(report.library.cavaBarFilter, "none", "CAVA 柱条不应额外使用滤镜");
+  assert.doesNotMatch(
+    report.library.cavaBarBackground,
+    /rgba\((?:255, 82, 116|72, 203, 255)/,
+    "CAVA 柱条不应再包含红青色散",
+  );
   assert.equal(
     report.library.cavaBarHasInlineBackground,
     false,

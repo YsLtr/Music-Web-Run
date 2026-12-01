@@ -161,7 +161,7 @@
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: clamp(30px, 3.2vw, 48px);
+  width: clamp(88px, 18vw, 240px);
   height: 1px;
   border-radius: 1px;
   pointer-events: none;
@@ -180,7 +180,7 @@
 }
 
 .track-row:hover::after {
-  width: clamp(48px, 5.5vw, 78px);
+  width: clamp(112px, 21vw, 280px);
   background: rgb(242 235 224 / 0.22);
 }
 
@@ -192,7 +192,7 @@
 }
 
 .track-row.is-active::after {
-  width: clamp(58px, 7vw, 102px);
+  width: clamp(132px, 25vw, 330px);
   background: rgb(var(--accent-rgb) / 0.58);
   box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.24);
 }
