@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { fetchLyrics } from "../lib/api";
 import { lyricIndexAtTime, parseLRC } from "../lib/lrc";
 import type { LyricDocument, LyricLine, Track } from "../types";
 import { MusicNoteIcon, SparkIcon } from "./Icons";
 
 const EMPTY_LINES: LyricLine[] = [];
+const LYRIC_CACHE_LIMIT = 24;
+const lyricCache = new Map<string, LyricDocument | null>();
 const REDUCED_MOTION =
   typeof window === "undefined"
     ? null
@@ -24,6 +26,23 @@ interface LyricState {
   document: LyricDocument | null;
   loading: boolean;
   error: string | null;
+}
+
+function lyricCacheKey(track: Track): string {
+  return `${track.id}@${track.revision}`;
+}
+
+function rememberLyrics(track: Track, document: LyricDocument | null): void {
+  const key = lyricCacheKey(track);
+  lyricCache.delete(key);
+  lyricCache.set(key, document);
+  while (lyricCache.size > LYRIC_CACHE_LIMIT) {
+    const oldest = lyricCache.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    lyricCache.delete(oldest.value);
+  }
 }
 
 export function LyricsView({
@@ -78,14 +97,19 @@ export function LyricsView({
       setLyrics({ trackId: track.id, document: null, loading: false, error: null });
       return () => controller.abort();
     }
+    if (lyricCache.has(lyricCacheKey(track))) {
+      return () => controller.abort();
+    }
     fetchLyrics(track, controller.signal)
       .then((raw) => {
         if (controller.signal.aborted) {
           return;
         }
+        const document = raw ? parseLRC(raw) : null;
+        rememberLyrics(track, document);
         setLyrics({
           trackId: track.id,
-          document: raw ? parseLRC(raw) : null,
+          document,
           loading: false,
           error: null,
         });
@@ -106,17 +130,11 @@ export function LyricsView({
 
   const visibleLyrics = lyrics.trackId === track.id ? lyrics : initialLyricState(track);
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = 0;
-    }
-  }, [track.id]);
-
   const lines = visibleLyrics.document?.synced
     ? visibleLyrics.document.lines
     : EMPTY_LINES;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!visibleLyrics.document?.synced) {
       lastAlignedIndexRef.current = -1;
       setHighlightIndex(-1);
@@ -312,6 +330,15 @@ function scrollLyricLineToPlayhead(
 }
 
 function initialLyricState(track: Track): LyricState {
+  const cached = lyricCache.get(lyricCacheKey(track));
+  if (cached !== undefined) {
+    return {
+      trackId: track.id,
+      document: cached,
+      loading: false,
+      error: null,
+    };
+  }
   return {
     trackId: track.id,
     document: null,
