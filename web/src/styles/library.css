@@ -246,6 +246,7 @@
 }
 
 .track-shell.is-queued .track-row {
+  content-visibility: visible;
   background: transparent;
 }
 
