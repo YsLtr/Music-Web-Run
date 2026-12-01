@@ -1,13 +1,13 @@
 [Unit]
-Description=Roxy Player local music web player
+Description=Music-Web-Run local music web player
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=roxy
-Group=roxy
-ExecStart=/opt/roxy-player/roxy-player -addr 127.0.0.1:8090 -music /srv/music -cache /var/cache/roxy-player -base-path / -memory-mb 40
+User=mwr
+Group=mwr
+ExecStart=/opt/mwr/mwr -addr 127.0.0.1:8090 -music /srv/music -cache /var/cache/mwr -base-path / -memory-mb 40
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
@@ -16,7 +16,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/cache/roxy-player
+ReadWritePaths=/var/cache/mwr
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

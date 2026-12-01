@@ -373,7 +373,7 @@ func writeCacheFile(directory, name string, data []byte) (string, error) {
 		return path, nil
 	}
 
-	temp, err := os.CreateTemp(directory, ".roxy-*")
+	temp, err := os.CreateTemp(directory, ".mwr-*")
 	if err != nil {
 		return "", err
 	}

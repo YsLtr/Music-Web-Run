@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"roxy-player/internal/library"
-	"roxy-player/internal/server"
+	"github.com/YsLtr/music-web-run/internal/library"
+	"github.com/YsLtr/music-web-run/internal/server"
 )
 
 //go:embed all:web/dist
@@ -43,7 +43,7 @@ type config struct {
 func main() {
 	cfg := parseConfig()
 	if cfg.showVer {
-		fmt.Printf("roxy-player %s (%s %s/%s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+		fmt.Printf("Music-Web-Run %s (%s %s/%s)\n", version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 		return
 	}
 
@@ -111,7 +111,7 @@ func main() {
 	serverErrors := make(chan error, 1)
 	go func() {
 		logger.Info(
-			"roxy player listening",
+			"Music-Web-Run listening",
 			"addr", cfg.addr,
 			"music_dir", filepath.Clean(cfg.musicDir),
 			"cache_dir", filepath.Clean(cfg.cacheDir),
@@ -147,20 +147,20 @@ func parseConfig() config {
 	if defaultMusic == "" {
 		defaultMusic = "music"
 	}
-	defaultCache := filepath.Join(home, ".cache", "roxy-player")
+	defaultCache := filepath.Join(home, ".cache", "mwr")
 	if cache, err := os.UserCacheDir(); err == nil {
-		defaultCache = filepath.Join(cache, "roxy-player")
+		defaultCache = filepath.Join(cache, "mwr")
 	}
 
 	cfg := config{}
-	flag.StringVar(&cfg.addr, "addr", envDefault("ROXY_ADDR", "0.0.0.0:8090"), "HTTP listen address")
-	flag.StringVar(&cfg.musicDir, "music", envDefault("ROXY_MUSIC_DIR", defaultMusic), "music library directory")
-	flag.StringVar(&cfg.cacheDir, "cache", envDefault("ROXY_CACHE_DIR", defaultCache), "artwork and lyrics cache directory")
-	flag.StringVar(&cfg.appName, "name", envDefault("ROXY_APP_NAME", "Roxy Player"), "public application name")
-	flag.StringVar(&cfg.basePath, "base-path", envDefault("ROXY_BASE_PATH", "/"), "URL prefix, for example /music/")
-	flag.StringVar(&cfg.cors, "cors-origin", envDefault("ROXY_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
-	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("ROXY_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
-	flag.StringVar(&cfg.logLevel, "log-level", envDefault("ROXY_LOG_LEVEL", "info"), "debug, info, warn, or error")
+	flag.StringVar(&cfg.addr, "addr", envDefault("MWR_ADDR", "0.0.0.0:8090"), "HTTP listen address")
+	flag.StringVar(&cfg.musicDir, "music", envDefault("MWR_MUSIC_DIR", defaultMusic), "music library directory")
+	flag.StringVar(&cfg.cacheDir, "cache", envDefault("MWR_CACHE_DIR", defaultCache), "artwork and lyrics cache directory")
+	flag.StringVar(&cfg.appName, "name", envDefault("MWR_APP_NAME", "音乐网页跑"), "public application name")
+	flag.StringVar(&cfg.basePath, "base-path", envDefault("MWR_BASE_PATH", "/"), "URL prefix, for example /music/")
+	flag.StringVar(&cfg.cors, "cors-origin", envDefault("MWR_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
+	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("MWR_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
+	flag.StringVar(&cfg.logLevel, "log-level", envDefault("MWR_LOG_LEVEL", "info"), "debug, info, warn, or error")
 	flag.BoolVar(&cfg.showVer, "version", false, "print version and exit")
 	flag.Parse()
 

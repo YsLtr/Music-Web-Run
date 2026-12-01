@@ -18,11 +18,11 @@ export type ThemeVariables = {
   "--on-accent": string;
 };
 
-const ROXY_HAIR: RGB = [65, 162, 202];
-const ROXY_HAIR_LIGHT: RGB = [126, 210, 230];
+const MWR_BLUE: RGB = [65, 162, 202];
+const MWR_BLUE_LIGHT: RGB = [126, 210, 230];
 const cache = new Map<string, Theme>();
 
-export const defaultTheme: Theme = makeTheme(ROXY_HAIR, ROXY_HAIR_LIGHT);
+export const defaultTheme: Theme = makeTheme(MWR_BLUE, MWR_BLUE_LIGHT);
 
 export function themeVariables(theme: Theme): ThemeVariables {
   return {
@@ -97,7 +97,7 @@ export async function extractTheme(url: string): Promise<Theme> {
     clamp(averageSaturation * 1.65 + 0.08, 0.34, 0.68),
     clamp(averageLightness + 0.18, 0.54, 0.68),
   );
-  const secondary = hue > 155 && hue < 265 ? ROXY_HAIR_LIGHT : ROXY_HAIR;
+  const secondary = hue > 155 && hue < 265 ? MWR_BLUE_LIGHT : MWR_BLUE;
   const theme = makeTheme(accent, secondary);
   cache.set(url, theme);
   return theme;

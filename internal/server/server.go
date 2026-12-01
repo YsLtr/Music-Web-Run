@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"roxy-player/internal/artwork"
-	"roxy-player/internal/library"
+	"github.com/YsLtr/music-web-run/internal/artwork"
+	"github.com/YsLtr/music-web-run/internal/library"
 )
 
 type Options struct {
@@ -73,7 +73,7 @@ func New(options Options) (*Server, error) {
 		return nil, errors.New("library store is required")
 	}
 	if options.AppName == "" {
-		options.AppName = "Roxy Player"
+		options.AppName = "音乐网页跑"
 	}
 	if options.Version == "" {
 		options.Version = "dev"

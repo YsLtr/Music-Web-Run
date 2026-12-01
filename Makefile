@@ -4,11 +4,11 @@ GO ?= $(if $(wildcard .tools/go/bin/go),$(CURDIR)/.tools/go/bin/go,go)
 NPM ?= npm
 VERSION ?= 0.1.0
 GO_VERSION ?= 1.27.4
-BINARY := bin/roxy-player
+BINARY := bin/mwr
 GO_LDFLAGS := -s -w -X main.version=$(VERSION)
 NODE_STAMP := web/node_modules/.package-lock.json
 
-.PHONY: all build assets deps check test run build-arm64 build-armv7 bootstrap-go clean
+.PHONY: all build assets deps check test run build-amd64 build-arm64 build-armv7 build-all bootstrap-go clean
 
 all: build
 
@@ -27,11 +27,17 @@ build: assets
 
 build-arm64: assets
 	mkdir -p bin
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags '$(GO_LDFLAGS)' -o bin/roxy-player-linux-arm64 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags '$(GO_LDFLAGS)' -o bin/mwr-linux-arm64 .
+
+build-amd64: assets
+	mkdir -p bin
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags '$(GO_LDFLAGS)' -o bin/mwr-linux-amd64 .
 
 build-armv7: assets
 	mkdir -p bin
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 $(GO) build -trimpath -ldflags '$(GO_LDFLAGS)' -o bin/roxy-player-linux-armv7 .
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 $(GO) build -trimpath -ldflags '$(GO_LDFLAGS)' -o bin/mwr-linux-armv7 .
+
+build-all: build-amd64 build-arm64 build-armv7
 
 check: assets
 	cd web && $(NPM) run typecheck

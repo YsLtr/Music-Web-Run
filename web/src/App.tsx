@@ -17,7 +17,7 @@ import type { ViewMode } from "./types";
 export function App() {
   const { library, loading, error: libraryError, reload } = useLibrary();
   const tracks = library?.tracks ?? [];
-  const appName = library?.app ?? "Roxy Player";
+  const appName = library?.app ?? "音乐网页跑";
   const [playlist, setPlaylist] = useState<string[]>([]);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));

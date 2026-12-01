@@ -5,8 +5,8 @@
 .tools/
 bin/
 coverage/
-/roxy-player
-/roxy-player-*
+/mwr
+/mwr-*
 web/.vite/
 web/dist/
 web/node_modules/

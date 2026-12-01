@@ -19,7 +19,7 @@ import (
 	_ "image/gif"
 	_ "image/png"
 
-	"roxy-player/internal/library"
+	"github.com/YsLtr/music-web-run/internal/library"
 
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -214,7 +214,7 @@ func centerSquare(bounds image.Rectangle) image.Rectangle {
 
 func writeAtomic(path string, data []byte) error {
 	directory := filepath.Dir(path)
-	temp, err := os.CreateTemp(directory, ".roxy-art-*")
+	temp, err := os.CreateTemp(directory, ".mwr-art-*")
 	if err != nil {
 		return err
 	}

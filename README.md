@@ -1,6 +1,8 @@
-# Roxy Player
+# Music-Web-Run · 音乐网页跑
 
-一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
+**MWR** · **音页** · 当前版本：`0.1.0`
+
+音乐网页跑（Music-Web-Run，缩写 MWR，简称音页）是一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
 
 当前测试环境在 7 首曲目的曲库下测得服务端 RSS 约 **16 MiB**，低于 50 MB 目标。浏览器端生产包约 **44 KB JS + 32 KB CSS**（gzip 约 16.5 KB + 8 KB）。
 
@@ -19,7 +21,7 @@
 - 播放顺序跟随当前歌曲：当前歌曲在播放列表中时按列表顺序前进，否则按全部歌曲顺序前进。
 - 页面不保留全局顶栏和列表列头；列表摘要只显示歌曲数与曲库大小，曲目副标题仅显示艺术家。
 - 曲目行不显示底部横线，以留白和悬浮底色区分层级。
-- 动态主题从封面整体平均色提取，默认无歌曲时使用洛琪希蓝发色系；浏览器标签图标中心色同步当前主题，并保留同色系的静态 `favicon.ico` 兜底。
+- 动态主题从封面整体平均色提取，默认无歌曲时使用音页蓝主题；浏览器标签图标中心色同步当前主题，并保留同色系的静态 `favicon.ico` 兜底。
 - CAVA 风格频谱由 Web Audio API 生成，在列表与歌词页全局显示，倾角 17°，以低透明度作为环境层。
 - CAVA 保持平面与整体一致的半透明，不使用透视、色散或上下渐变；通过 `screen` 混合均匀提高下方模糊封面的亮度与可识别性。
 - CAVA 位于页面内容后方，使用 `55–4500Hz` 对数频段，中频位于显示范围中心，不保留光晕或模糊遮罩。
@@ -42,17 +44,29 @@
   - 运行时不是 SvelteKit/Next 之类的 Node 服务。
   - 无 UI 框架运行时膨胀；底部 CAVA 使用 24 个 CSS 合成层柱条，无歌词环绕模式使用 32 个，参考 rmpc 默认的 Cava 设置，以 60 fps、`noise_reduction = 77` 平滑渐入，并使用更慢的独立释放曲线避免单柱突降。
 
+## 下载
+
+前往 [GitHub Releases](https://github.com/YsLtr/Music-Web-Run/releases) 下载 `v0.1.0` 或更新版本的静态二进制：
+
+| 架构 | 文件 |
+| --- | --- |
+| x86-64 | `mwr-linux-amd64` |
+| ARM64 | `mwr-linux-arm64` |
+| ARMv7 | `mwr-linux-armv7` |
+
+每个版本同时提供 `SHA256SUMS`。下载后可直接运行，不需要安装 Go、Node 或任何运行时依赖。
+
 ## 快速开始
 
 构建依赖：
 
-- Go 1.26+（当前 Makefile 会优先使用 `.tools/go/bin/go`）
+- Go 1.26+
 - Node.js 20.19+ 与 npm
 
 ```bash
 make deps
 make build
-./bin/roxy-player -music "$HOME/音乐" -cache "$HOME/.cache/roxy-player"
+./bin/mwr -music "$HOME/音乐" -cache "$HOME/.cache/mwr"
 ```
 
 打开 `http://设备地址:8090/`。
@@ -64,44 +78,48 @@ make bootstrap-go
 make build
 ```
 
-为 S905L 一类设备交叉编译：
+交叉编译全部 Linux 架构：
 
 ```bash
-make build-arm64
-make build-armv7
+make build-all
 ```
 
-产物在 `bin/`，均为静态链接。把对应的 `roxy-player-linux-arm64` 或
-`roxy-player-linux-armv7` 部署到目标机即可，不需要在目标机安装 Go 或 Node。
+产物位于 `bin/mwr-linux-amd64`、`bin/mwr-linux-arm64` 和 `bin/mwr-linux-armv7`，均为静态链接。
 
 ## 配置
 
-命令行参数均有对应的 `ROXY_*` 环境变量。
+命令行参数均有对应的 `MWR_*` 环境变量。
 
 | 参数 | 环境变量 | 默认值 |
 | --- | --- | --- |
-| `-addr` | `ROXY_ADDR` | `0.0.0.0:8090` |
-| `-music` | `ROXY_MUSIC_DIR` | `~/Music`、`~/音乐`、`~/music` 中第一个存在的目录 |
-| `-cache` | `ROXY_CACHE_DIR` | `~/.cache/roxy-player` |
-| `-name` | `ROXY_APP_NAME` | `Roxy Player` |
-| `-base-path` | `ROXY_BASE_PATH` | `/` |
-| `-cors-origin` | `ROXY_CORS_ORIGIN` | `*` |
-| `-memory-mb` | `ROXY_MEMORY_MB` | `40` |
-| `-log-level` | `ROXY_LOG_LEVEL` | `info` |
+| `-addr` | `MWR_ADDR` | `0.0.0.0:8090` |
+| `-music` | `MWR_MUSIC_DIR` | `~/Music`、`~/音乐`、`~/music` 中第一个存在的目录 |
+| `-cache` | `MWR_CACHE_DIR` | `~/.cache/mwr` |
+| `-name` | `MWR_APP_NAME` | `音乐网页跑` |
+| `-base-path` | `MWR_BASE_PATH` | `/` |
+| `-cors-origin` | `MWR_CORS_ORIGIN` | `*` |
+| `-memory-mb` | `MWR_MEMORY_MB` | `40` |
+| `-log-level` | `MWR_LOG_LEVEL` | `info` |
 
 示例：
 
 ```bash
-ROXY_MUSIC_DIR=/srv/music \
-ROXY_CACHE_DIR=/var/cache/roxy-player \
-ROXY_ADDR=127.0.0.1:8090 \
-./bin/roxy-player
+MWR_MUSIC_DIR=/srv/music \
+MWR_CACHE_DIR=/var/cache/mwr \
+MWR_ADDR=127.0.0.1:8090 \
+./bin/mwr
+```
+
+查看版本：
+
+```bash
+./bin/mwr -version
 ```
 
 重新扫描曲库：
 
 ```bash
-kill -HUP "$(pgrep -x roxy-player)"
+kill -HUP "$(pgrep -x mwr)"
 ```
 
 ## 音乐与元数据
@@ -130,6 +148,7 @@ internal/server/            路由、缓存头、Range、JSON API
 web/src/                    Preact 界面、歌词、CAVA、主题
 deploy/                     systemd 与 Nginx 示例
 scripts/browser-smoke.mjs   可选的无头浏览器回归脚本
+.github/workflows/release.yml  多架构构建与 GitHub Release
 ```
 
 ## API
@@ -157,32 +176,32 @@ GET /healthz
 
 ### systemd
 
-示例单元在 `deploy/roxy-player.service`。默认假设：
+示例单元在 `deploy/mwr.service`。默认假设：
 
-- 程序：`/opt/roxy-player/roxy-player`
+- 程序：`/opt/mwr/mwr`
 - 音乐：`/srv/music`
-- 缓存：`/var/cache/roxy-player`
-- 运行用户：`roxy`
+- 缓存：`/var/cache/mwr`
+- 运行用户：`mwr`
 - 监听：`127.0.0.1:8090`，由 Caddy/Nginx/EdgeOne 对外
 
 创建用户和目录后，按本机策略安装：
 
 ```bash
-pkexec /usr/bin/install -Dm755 bin/roxy-player /opt/roxy-player/roxy-player
-pkexec /usr/bin/install -Dm644 deploy/roxy-player.service /etc/systemd/system/roxy-player.service
+pkexec /usr/bin/install -Dm755 bin/mwr /opt/mwr/mwr
+pkexec /usr/bin/install -Dm644 deploy/mwr.service /etc/systemd/system/mwr.service
 pkexec /usr/bin/systemctl daemon-reload
-pkexec /usr/bin/systemctl enable --now roxy-player
+pkexec /usr/bin/systemctl enable --now mwr
 ```
 
 修改曲库后无需重启：
 
 ```bash
-pkexec /usr/bin/systemctl reload roxy-player
+pkexec /usr/bin/systemctl reload mwr
 ```
 
 ### 反向代理
 
-Nginx 示例见 `deploy/nginx-roxy.conf`。它对音频保留 Range 与 `If-Range`，关闭响应缓冲，让长音频按需回源。
+Nginx 示例见 `deploy/nginx-mwr.conf`。它对音频保留 Range 与 `If-Range`，关闭响应缓冲，让长音频按需回源。
 
 ## CDN
 
@@ -204,7 +223,7 @@ Nginx 示例见 `deploy/nginx-roxy.conf`。它对音频保留 Range 与 `If-Rang
 
 ```bash
 cd web
-ROXY_PUBLIC_BASE='https://cdn.example.com/roxy/' npm run build
+MWR_PUBLIC_BASE='https://cdn.example.com/mwr/' npm run build
 cd ..
 ```
 
@@ -212,9 +231,30 @@ cd ..
 
 ```bash
 cd web
-ROXY_PUBLIC_BASE=/music/ npm run build
+MWR_PUBLIC_BASE=/music/ npm run build
 cd ..
-./bin/roxy-player -base-path /music/
+./bin/mwr -base-path /music/
+```
+
+## 发布
+
+GitHub Actions 工作流位于 `.github/workflows/release.yml`。推送形如 `v0.1.0` 的标签会：
+
+1. 使用 `web/package-lock.json` 构建前端资源。
+2. 交叉编译 Linux `amd64`、`arm64` 和 `armv7` 静态二进制。
+3. 生成 `SHA256SUMS` 并创建对应 GitHub Release。
+
+发布 `v0.1.0`：
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+本地手动构建同一组版本：
+
+```bash
+make VERSION=0.1.0 build-all
 ```
 
 ## 资源与安全
@@ -232,7 +272,7 @@ make check
 make test
 ```
 
-可选浏览器回归脚本需要本机有 Brave/Chromium、`playwright-core`，并先启动 Roxy Player。它会验证：
+可选浏览器回归脚本需要本机有 Brave/Chromium、`playwright-core`，并先启动 Music-Web-Run。它会验证：
 
 - 曲库加载、播放请求、列表/歌词唱片 2/5 露出比例与切换稳定性
 - 全局顶栏与列表列头已移除、精简摘要、曲目无底部横线、副标题只显示艺术家
@@ -251,11 +291,10 @@ cp ../../scripts/browser-smoke.mjs .
 node browser-smoke.mjs
 ```
 
-可用 `ROXY_URL`、`ROXY_SHOTS`、`ROXY_BROWSER` 覆盖测试地址、截图目录和浏览器路径。
+可用 `MWR_URL`、`MWR_SHOTS`、`MWR_BROWSER` 覆盖测试地址、截图目录和浏览器路径。
 
 ## 已知边界
 
 - 扫描刷新通过 `SIGHUP` 或重启完成，不自动监听文件系统。
 - 读取的是标签内嵌歌词；不扫描同名 `.lrc` 文件。
 - 目标浏览器的音频格式支持决定实际播放：现代 Chrome/Firefox 对 MP3、FLAC、Ogg/Opus、M4A 支持较好。
-- 独立资源 CDN 需要正确上传构建产物；API 和封面仍由 Go 源站提供，除非整站回源。

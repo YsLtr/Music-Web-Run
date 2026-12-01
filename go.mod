@@ -1,4 +1,4 @@
-module roxy-player
+module github.com/YsLtr/music-web-run
 
 go 1.26.0
 

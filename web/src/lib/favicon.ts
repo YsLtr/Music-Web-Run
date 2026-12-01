@@ -24,12 +24,12 @@ export function applyThemeIcon(theme: Theme): void {
   <path d="M46 47h7M49.5 43.5v7" stroke="${highlight}" stroke-width="1.6" stroke-linecap="round"/>
 </svg>`;
 
-  let link = document.querySelector<HTMLLinkElement>("link[data-roxy-icon]");
+  let link = document.querySelector<HTMLLinkElement>("link[data-mwr-icon]");
   if (!link) {
     link = document.createElement("link");
     link.rel = "icon";
     link.type = "image/svg+xml";
-    link.dataset.roxyIcon = "";
+    link.dataset.mwrIcon = "";
     document.head.append(link);
   }
 

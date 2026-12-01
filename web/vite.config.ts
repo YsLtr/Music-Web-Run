@@ -2,7 +2,7 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  base: process.env.ROXY_PUBLIC_BASE || "/",
+  base: process.env.MWR_PUBLIC_BASE || "/",
   plugins: [preact()],
   build: {
     target: "es2020",
@@ -16,7 +16,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: process.env.ROXY_DEV_API || "http://127.0.0.1:8090",
+        target: process.env.MWR_DEV_API || "http://127.0.0.1:8090",
         changeOrigin: false,
       },
     },

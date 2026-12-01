@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-const baseURL = process.env.ROXY_URL || "http://127.0.0.1:8090";
-const outputDir = process.env.ROXY_SHOTS || "/tmp/roxy-shots";
-const executablePath = process.env.ROXY_BROWSER || "/usr/bin/brave-origin";
+const baseURL = process.env.MWR_URL || "http://127.0.0.1:8090";
+const outputDir = process.env.MWR_SHOTS || "/tmp/mwr-shots";
+const executablePath = process.env.MWR_BROWSER || "/usr/bin/brave-origin";
 
 await mkdir(outputDir, { recursive: true });
 
