@@ -221,7 +221,7 @@ function TrackRow({
     const wasHorizontal = gesture.axis === "x";
     resetGesture();
     if (commit && wasHorizontal && Math.abs(offset) >= SWIPE_COMMIT) {
-      if (offset < 0 && !queued) {
+      if (offset < 0) {
         onAddToPlaylist(track.id);
       } else if (offset > 0 && queued) {
         onRemoveFromPlaylist(track.id);
@@ -287,7 +287,7 @@ function TrackRow({
             event.preventDefault();
           }
           const limit =
-            (dx < 0 && !queued) || (dx > 0 && queued) ? SWIPE_LIMIT : SWIPE_RESIST;
+            dx < 0 || (dx > 0 && queued) ? SWIPE_LIMIT : SWIPE_RESIST;
           const nextDrag = Math.sign(dx) * Math.min(Math.abs(dx), limit);
           dragRef.current = nextDrag;
           setDragX(nextDrag);

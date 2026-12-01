@@ -45,7 +45,7 @@ export function App() {
   };
 
   const addToPlaylist = useCallback((trackId: string) => {
-    setPlaylist((current) => (current.includes(trackId) ? current : [...current, trackId]));
+    setPlaylist((current) => [...current.filter((id) => id !== trackId), trackId]);
   }, []);
 
   const removeFromPlaylist = useCallback((trackId: string) => {

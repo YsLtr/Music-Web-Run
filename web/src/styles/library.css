@@ -264,10 +264,6 @@
   outline-offset: -2px;
 }
 
-.track-shell.is-queued .track-tail {
-  opacity: 0;
-}
-
 .playlist-remove {
   position: absolute;
   top: 50%;
