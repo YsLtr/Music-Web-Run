@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
-import { MusicNoteIcon, PlayIcon, SearchIcon, SparkIcon } from "./Icons";
+import { ChevronRightIcon, MusicNoteIcon, PlayIcon, SearchIcon, SparkIcon } from "./Icons";
 
 const SWIPE_COMMIT = 54;
 const SWIPE_LIMIT = 108;
@@ -192,7 +192,6 @@ function TrackRow({
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef(0);
-  const lastPositionRef = useRef(0);
   const suppressClickRef = useRef(false);
   const gestureRef = useRef<{
     pointerId: number;
@@ -201,9 +200,6 @@ function TrackRow({
     axis: "none" | "x" | "y";
   } | null>(null);
   const queued = playlistPosition > 0;
-  if (queued) {
-    lastPositionRef.current = playlistPosition;
-  }
 
   const resetGesture = () => {
     gestureRef.current = null;
@@ -304,8 +300,10 @@ function TrackRow({
           queued ? `，播放列表第 ${playlistPosition} 首` : ""
         }`}
       >
-        <span className="track-number">
-          {active ? (
+        <span className={`track-number ${queued ? "is-queued" : ""}`}>
+          {queued ? (
+            <span className="track-queue-order">{String(playlistPosition).padStart(2, "0")}</span>
+          ) : active ? (
             <span className={`playing-bars ${playing ? "is-moving" : ""}`} aria-hidden="true">
               <i />
               <i />
@@ -334,9 +332,20 @@ function TrackRow({
           {active && playing ? <span className="now-label">PLAYING</span> : <PlayIcon size={14} />}
         </span>
       </button>
-      <span className={`playlist-tag ${queued ? "is-out" : ""}`} aria-hidden="true">
-        {lastPositionRef.current || ""}
-      </span>
+      <button
+        type="button"
+        className={`playlist-remove ${queued ? "is-out" : ""}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onRemoveFromPlaylist(track.id);
+        }}
+        tabIndex={queued ? 0 : -1}
+        aria-hidden={!queued}
+        aria-label={`将 ${track.title} 移出播放列表`}
+        title="移出播放列表"
+      >
+        <ChevronRightIcon size={17} />
+      </button>
     </div>
   );
 }
