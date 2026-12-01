@@ -72,7 +72,6 @@ export function LibraryView({
             {hasTracks ? (
               <>
                 共 {tracks.length} 首 · {formatBytes(totalBytes)}
-                <span className="library-gesture-hint">左划加入列表 · 右划移出</span>
               </>
             ) : (
               "等待音乐目录写入第一首歌曲"
@@ -186,6 +185,7 @@ function TrackRow({
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef(0);
+  const lastPositionRef = useRef(0);
   const suppressClickRef = useRef(false);
   const gestureRef = useRef<{
     pointerId: number;
@@ -194,6 +194,9 @@ function TrackRow({
     axis: "none" | "x" | "y";
   } | null>(null);
   const queued = playlistPosition > 0;
+  if (queued) {
+    lastPositionRef.current = playlistPosition;
+  }
 
   const resetGesture = () => {
     gestureRef.current = null;
@@ -231,22 +234,6 @@ function TrackRow({
 
   return (
     <div className={`track-shell ${queued ? "is-queued" : ""}`}>
-      <span
-        className="track-swipe-action is-add"
-        style={{ opacity: dragX < 0 ? Math.min(-dragX / 72, 1) : 0 }}
-        aria-hidden="true"
-      >
-        <span className="swipe-action-sign">+</span>
-        加入列表
-      </span>
-      <span
-        className="track-swipe-action is-remove"
-        style={{ opacity: dragX > 0 ? Math.min(dragX / 72, 1) : 0 }}
-        aria-hidden="true"
-      >
-        <span className="swipe-action-sign">−</span>
-        移出列表
-      </span>
       <button
         type="button"
         className={`track-row ${active ? "is-active" : ""} ${dragging ? "is-dragging" : ""}`}
@@ -340,11 +327,9 @@ function TrackRow({
           {active && playing ? <span className="now-label">PLAYING</span> : <PlayIcon size={14} />}
         </span>
       </button>
-      {queued ? (
-        <span className="playlist-tag" aria-hidden="true">
-          {playlistPosition}
-        </span>
-      ) : null}
+      <span className={`playlist-tag ${queued ? "is-out" : ""}`} aria-hidden="true">
+        {lastPositionRef.current || ""}
+      </span>
     </div>
   );
 }

@@ -154,20 +154,6 @@
   display: none;
 }
 
-.library-gesture-hint {
-  display: inline-flex;
-  align-items: center;
-  min-height: 18px;
-  padding: 0 7px;
-  color: rgb(242 235 224 / 0.38);
-  font-size: 7.5px;
-  font-weight: 560;
-  letter-spacing: 0.04em;
-  border: 1px solid rgb(255 255 255 / 0.055);
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.018);
-}
-
 .track-list {
   flex: 0 0 auto;
   width: min(100%, 1180px);
@@ -180,51 +166,6 @@
   position: relative;
   width: 100%;
   border-radius: 12px;
-  overflow: hidden;
-}
-
-.track-swipe-action {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 0;
-  display: flex;
-  align-items: center;
-  width: 132px;
-  gap: 6px;
-  color: var(--on-accent);
-  font-size: 9px;
-  font-weight: 680;
-  letter-spacing: 0.06em;
-  pointer-events: none;
-  transition: opacity 100ms linear;
-}
-
-.track-swipe-action.is-add {
-  right: 0;
-  justify-content: flex-end;
-  padding-right: 20px;
-  background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.3));
-}
-
-.track-swipe-action.is-remove {
-  left: 0;
-  justify-content: flex-start;
-  padding-left: 20px;
-  color: #ffdcd6;
-  background: linear-gradient(270deg, transparent, rgb(236 155 143 / 0.24));
-}
-
-.swipe-action-sign {
-  display: inline-grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  font-size: 13px;
-  font-weight: 520;
-  line-height: 1;
-  border: 1px solid currentColor;
-  border-radius: 50%;
 }
 
 .track-row,
@@ -240,6 +181,7 @@
 }
 
 .track-row {
+  --track-offset: 0px;
   z-index: 1;
   text-align: left;
   border: 1px solid transparent;
@@ -251,11 +193,15 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  transform: translateX(var(--track-drag, 0px));
+  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
   transition:
     background 180ms var(--ease-out),
     border-color 180ms var(--ease-out),
     transform 200ms var(--ease-out);
+}
+
+.track-shell.is-queued .track-row {
+  --track-offset: -38px;
 }
 
 .track-row.is-dragging {
@@ -269,11 +215,11 @@
   z-index: 1;
   border-color: rgb(255 255 255 / 0.055);
   background: rgb(255 255 255 / 0.034);
-  transform: translateX(calc(var(--track-drag, 0px) + 2px));
+  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset) + 2px));
 }
 
 .track-row.is-dragging:hover {
-  transform: translateX(var(--track-drag, 0px));
+  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
 }
 
 .track-row.is-active {
@@ -306,7 +252,7 @@
   z-index: 3;
   display: inline-grid;
   place-items: center;
-  min-width: 28px;
+  min-width: 30px;
   height: 30px;
   padding: 0 6px;
   color: var(--on-accent);
@@ -315,15 +261,24 @@
   font-weight: 750;
   line-height: 1;
   border: 1px solid rgb(255 255 255 / 0.2);
-  border-radius: 8px 3px 3px 8px;
+  border-radius: 9px 2px 2px 9px;
   background:
     linear-gradient(135deg, rgb(255 255 255 / 0.22), transparent 48%),
     linear-gradient(135deg, var(--secondary), var(--accent));
   box-shadow:
     0 5px 16px rgb(var(--accent-rgb) / 0.24),
     -4px 0 12px rgb(0 0 0 / 0.16);
+  opacity: 0;
   pointer-events: none;
-  animation: playlist-tag-pull 300ms var(--ease-out) both;
+  transform: translateY(-50%) scale(0.94);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 220ms var(--ease-out);
+}
+
+.playlist-tag.is-out {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
 }
 
 .track-number {
@@ -749,17 +704,6 @@
   }
 }
 
-@keyframes playlist-tag-pull {
-  from {
-    opacity: 0;
-    transform: translate(-14px, -50%) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: translate(0, -50%) scale(1);
-  }
-}
-
 @media (max-width: 1040px) {
   .library-heading {
     gap: 18px;
@@ -818,6 +762,18 @@
 
   .play-all {
     gap: 4px;
+  }
+
+  .track-shell.is-queued .track-row {
+    --track-offset: -24px;
+  }
+
+  .playlist-tag {
+    right: 2px;
+    min-width: 22px;
+    height: 27px;
+    padding: 0 4px;
+    font-size: 10px;
   }
 
   .track-row,
@@ -903,10 +859,6 @@
     gap: 1px;
   }
 
-  .library-gesture-hint {
-    display: none;
-  }
-
   .play-all-count {
     min-width: 14px;
     height: 14px;
@@ -914,12 +866,6 @@
     font-size: 7px;
   }
 
-  .playlist-tag {
-    right: 3px;
-    min-width: 25px;
-    height: 27px;
-    font-size: 10px;
-  }
 }
 
 @media (max-height: 760px) {
