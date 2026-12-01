@@ -93,6 +93,7 @@ try {
     const rows = document.querySelectorAll(".track-row");
     const firstRow = rows[0];
     const underline = firstRow ? getComputedStyle(firstRow, "::after") : null;
+    const firstBar = document.querySelector(".cava-bar");
     return {
       rowCount: rows.length,
       summary: document.querySelector(".library-heading p")?.innerText.replace(/\s+/g, " ").trim(),
@@ -104,6 +105,9 @@ try {
         return album.length > 0 && album !== "—" && subtitle.includes(album);
       }),
       rowUnderlineWidth: underline ? Number.parseFloat(underline.width) : null,
+      rowUnderlineCenterOffset:
+        underline && firstRow ? Number.parseFloat(underline.left) : null,
+      rowHalfWidth: firstRow?.getBoundingClientRect().width / 2 ?? null,
       rowWidth: firstRow?.getBoundingClientRect().width ?? null,
       rowBorderBottomColor: firstRow ? getComputedStyle(firstRow).borderBottomColor : null,
       accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
@@ -112,6 +116,12 @@ try {
       cavaPointerEvents: cava ? getComputedStyle(cava).pointerEvents : null,
       cavaHints: document.querySelectorAll(".cava-hint, .cava-return-hint, .cava-mark").length,
       cavaMasks: document.querySelectorAll(".cava-blur, .cava-glow, .cava-reflection").length,
+      cavaRender: cava?.dataset.cavaRender,
+      cavaTransform: cava ? getComputedStyle(cava).transform : null,
+      cavaBarFilter: firstBar ? getComputedStyle(firstBar).filter : null,
+      cavaBarHasInlineBackground: [...document.querySelectorAll(".cava-bar")].some(
+        (bar) => Boolean(bar.style.backgroundImage),
+      ),
       atmosphereOpacity: atmosphere ? getComputedStyle(atmosphere).opacity : null,
       atmosphereBackground: atmosphere ? getComputedStyle(atmosphere).backgroundImage : null,
       globalLayers: {
@@ -134,11 +144,23 @@ try {
     report.library.rowUnderlineWidth < report.library.rowWidth * 0.2,
     "每行底衬应为短横线而非整行分隔线",
   );
+  assert.ok(
+    Math.abs(report.library.rowUnderlineCenterOffset - report.library.rowHalfWidth) < 2,
+    "每行短底线应位于底部中央",
+  );
   assert.equal(report.library.cavaCount, 24, "CAVA 应保持 24 个轻量柱条");
   assert.match(report.library.cavaParent, /app-shell/, "CAVA 应挂载在全局应用层");
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
   assert.equal(report.library.cavaHints, 0, "不应保留 CAVA 标记或说明");
   assert.equal(report.library.cavaMasks, 0, "不应保留 CAVA 模糊遮罩");
+  assert.equal(report.library.cavaRender, "neutral-dispersion", "CAVA 应使用无色透视色散渲染");
+  assert.match(report.library.cavaTransform, /^matrix3d\(/, "CAVA 应启用透视变换");
+  assert.equal(report.library.cavaBarFilter, "none", "CAVA 柱条不应额外使用滤镜");
+  assert.equal(
+    report.library.cavaBarHasInlineBackground,
+    false,
+    "CAVA 柱条不应再按封面主题色写入背景",
+  );
   assert.equal(report.library.canvasCount, 0, "CAVA 不应创建 Canvas");
   assert.equal(report.library.atmosphereOpacity, "0", "未播放时背景应保持默认灰色");
   assert.equal(report.library.atmosphereBackground, "none", "未播放时不应请求封面背景");

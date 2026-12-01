@@ -160,12 +160,13 @@
   content: "";
   position: absolute;
   bottom: 0;
-  left: 10px;
+  left: 50%;
   width: clamp(30px, 3.2vw, 48px);
   height: 1px;
   border-radius: 1px;
   pointer-events: none;
   background: rgb(242 235 224 / 0.14);
+  transform: translateX(-50%);
   transition:
     width 180ms var(--ease-out),
     background 180ms var(--ease-out);

@@ -1,11 +1,8 @@
 import { useEffect, useRef } from "preact/hooks";
-import type { RGB } from "../lib/colors";
 
 interface CavaProps {
   analyser: AnalyserNode | null;
   playing: boolean;
-  accent: RGB;
-  secondary: RGB;
 }
 
 const BAR_COUNT = 24;
@@ -14,7 +11,7 @@ const SPECTRUM_MIN_HZ = 55;
 const SPECTRUM_MAX_HZ = 4500;
 const FALL_RATE = 0.86;
 
-export function Cava({ analyser, playing, accent, secondary }: CavaProps) {
+export function Cava({ analyser, playing }: CavaProps) {
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const levelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
   const renderedLevelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
@@ -97,7 +94,7 @@ export function Cava({ analyser, playing, accent, secondary }: CavaProps) {
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [accent, analyser, playing, secondary]);
+  }, [analyser, playing]);
 
   const step = 100 / (BAR_COUNT + 1);
   const bars = Array.from({ length: BAR_COUNT }, (_, index) => (
@@ -110,7 +107,6 @@ export function Cava({ analyser, playing, accent, secondary }: CavaProps) {
       style={{
         left: `${step * (index + 0.72)}%`,
         width: `${step * 0.5}%`,
-        backgroundImage: barGradient(index, accent, secondary),
       }}
     />
   ));
@@ -120,6 +116,7 @@ export function Cava({ analyser, playing, accent, secondary }: CavaProps) {
       className={`cava-surface ${playing ? "is-playing" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
       data-cava-angle="17"
+      data-cava-render="neutral-dispersion"
       aria-hidden="true"
     >
       <div className="cava-stage">
@@ -129,28 +126,6 @@ export function Cava({ analyser, playing, accent, secondary }: CavaProps) {
   );
 }
 
-function barGradient(index: number, accent: RGB, secondary: RGB): string {
-  const position = index / Math.max(BAR_COUNT - 1, 1);
-  const mix = position <= 0.55 ? position / 0.55 : (1 - position) / 0.45;
-  return `linear-gradient(180deg, ${rgb(secondary, 0.72)}, ${rgb(
-    mixRGB(secondary, accent, clamp(mix, 0, 1)),
-    0.88,
-  )})`;
-}
-
-function mixRGB(from: RGB, to: RGB, amount: number): RGB {
-  const mix = clamp(amount, 0, 1);
-  return [
-    Math.round(from[0] + (to[0] - from[0]) * mix),
-    Math.round(from[1] + (to[1] - from[1]) * mix),
-    Math.round(from[2] + (to[2] - from[2]) * mix),
-  ];
-}
-
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(Math.max(value, minimum), maximum);
-}
-
-function rgb(color: RGB, alpha = 1): string {
-  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
 }

@@ -125,8 +125,6 @@ export function App() {
       <Cava
         analyser={player.analyser}
         playing={player.isPlaying}
-        accent={theme.accent}
-        secondary={theme.secondary}
       />
       <TransportRail player={player} tracks={tracks} />
       {player.currentTrack ? (
