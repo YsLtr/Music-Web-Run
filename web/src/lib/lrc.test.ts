@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeLyricIndex, parseLRC } from "./lrc";
+import { lyricIndexAtTime, parseLRC } from "./lrc";
 
 describe("parseLRC", () => {
   it("parses centisecond timestamps and sorts lines", () => {
@@ -42,13 +42,19 @@ describe("parseLRC", () => {
   });
 });
 
-describe("activeLyricIndex", () => {
+describe("lyricIndexAtTime", () => {
   const document = parseLRC("[00:01.00]One\n[00:03.00]Two\n[00:05.00]Three");
 
   it("finds the current line", () => {
-    expect(activeLyricIndex(document.lines, 3.2)).toBe(1);
-    expect(activeLyricIndex(document.lines, 9)).toBe(2);
-    expect(activeLyricIndex(document.lines, 0.2)).toBe(-1);
-    expect(activeLyricIndex(document.lines, 1.2)).toBe(0);
+    expect(lyricIndexAtTime(document.lines, 3.2)).toBe(1);
+    expect(lyricIndexAtTime(document.lines, 9)).toBe(2);
+    expect(lyricIndexAtTime(document.lines, 0.2)).toBe(-1);
+    expect(lyricIndexAtTime(document.lines, 1.2)).toBe(0);
+  });
+
+  it("does not advance highlight before the timestamp", () => {
+    expect(lyricIndexAtTime(document.lines, 2.999)).toBe(0);
+    expect(lyricIndexAtTime(document.lines, 3)).toBe(1);
+    expect(lyricIndexAtTime(document.lines, 0.999)).toBe(-1);
   });
 });

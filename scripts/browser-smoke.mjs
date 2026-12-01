@@ -83,6 +83,61 @@ const switchViewByVinyl = async (selector) => {
 const report = {};
 
 try {
+  const loadingPage = await browser.newPage({
+    viewport: { width: 1847, height: 917 },
+    deviceScaleFactor: 1,
+  });
+  await loadingPage.route("**/api/library", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
+  await loadingPage.goto(baseURL, { waitUntil: "domcontentloaded" });
+  await loadingPage.locator(".track-skeleton").waitFor();
+  report.loadingLayout = await loadingPage.evaluate(() => {
+    const container = document.querySelector(".track-skeleton")?.getBoundingClientRect();
+    const row = document.querySelector(".skeleton-row");
+    const rowRect = row?.getBoundingClientRect();
+    return {
+      container: container?.toJSON(),
+      row: rowRect?.toJSON(),
+      cells: [...(row?.children || [])].map((cell) => cell.getBoundingClientRect().toJSON()),
+    };
+  });
+  await loadingPage.locator(".track-row").first().waitFor();
+  report.loadedLayout = await loadingPage.evaluate(() => {
+    const container = document.querySelector(".track-list")?.getBoundingClientRect();
+    const row = document.querySelector(".track-row");
+    const rowRect = row?.getBoundingClientRect();
+    return {
+      container: container?.toJSON(),
+      row: rowRect?.toJSON(),
+      cells: [...(row?.children || [])].map((cell) => cell.getBoundingClientRect().toJSON()),
+    };
+  });
+  await loadingPage.close();
+
+  assert.ok(report.loadingLayout.container, "加载时应显示列表占位符");
+  assert.ok(report.loadedLayout.container, "加载完成后应显示实际列表");
+  assert.ok(
+    Math.abs(report.loadingLayout.container.x - report.loadedLayout.container.x) < 1 &&
+      Math.abs(report.loadingLayout.container.width - report.loadedLayout.container.width) < 1,
+    "占位符应与实际列表使用相同的居中宽度",
+  );
+  assert.ok(
+    Math.abs(report.loadingLayout.row.y - report.loadedLayout.row.y) < 1 &&
+      Math.abs(report.loadingLayout.row.height - report.loadedLayout.row.height) < 1,
+    "占位符首行应与实际列表首行处于相同位置和高度",
+  );
+  assert.equal(report.loadingLayout.cells.length, report.loadedLayout.cells.length);
+  for (const [index, loadingCell] of report.loadingLayout.cells.entries()) {
+    const loadedCell = report.loadedLayout.cells[index];
+    assert.ok(
+      Math.abs(loadingCell.x - loadedCell.x) < 1.5 &&
+        Math.abs(loadingCell.width - loadedCell.width) < 1.5,
+      `占位符第 ${index + 1} 列应与实际列表列对齐`,
+    );
+  }
+
   await page.goto(baseURL, { waitUntil: "networkidle" });
   await page.locator(".track-row").first().waitFor();
   await page.screenshot({ path: `${outputDir}/01-library.png` });
@@ -311,6 +366,18 @@ try {
     const scrollShell = document.querySelector(".lyrics-scroll-shell");
     const main = document.querySelector(".main-stage")?.getBoundingClientRect();
     const vinyl = document.querySelector(".vinyl-button")?.getBoundingClientRect();
+    const hitLine = [...document.querySelectorAll(".lyric-line")].find((element) => {
+      const lineRect = element.getBoundingClientRect();
+      const textRect = element.querySelector(".lyric-text")?.getBoundingClientRect();
+      return Boolean(
+        textRect &&
+          lineRect.top > 130 &&
+          lineRect.bottom < innerHeight - 30 &&
+          lineRect.right - textRect.right > 80,
+      );
+    });
+    const hitLineRect = hitLine?.getBoundingClientRect();
+    const hitTextRect = hitLine?.querySelector(".lyric-text")?.getBoundingClientRect();
     const vinylVisibleWidth =
       vinyl && main
         ? Math.max(0, Math.min(vinyl.right, innerWidth) - Math.max(vinyl.left, main.left))
@@ -340,6 +407,34 @@ try {
       lyricUserSelect: document.querySelector(".lyric-line")
         ? getComputedStyle(document.querySelector(".lyric-line")).userSelect
         : null,
+      lyricHitArea:
+        hitLine && hitLineRect && hitTextRect
+          ? {
+              linePointerEvents: getComputedStyle(hitLine).pointerEvents,
+              textPointerEvents: getComputedStyle(
+                hitLine.querySelector(".lyric-text"),
+              ).pointerEvents,
+              lineWidth: hitLineRect.width,
+              textWidth: hitTextRect.width,
+              textRightGap: hitLineRect.right - hitTextRect.right,
+              centerHitsText: Boolean(
+                document
+                  .elementFromPoint(
+                    hitTextRect.left + hitTextRect.width / 2,
+                    hitTextRect.top + hitTextRect.height / 2,
+                  )
+                  ?.closest(".lyric-text"),
+              ),
+              rightEdgeHitsText: Boolean(
+                document
+                  .elementFromPoint(
+                    hitLineRect.right - 20,
+                    hitLineRect.top + hitLineRect.height / 2,
+                  )
+                  ?.closest(".lyric-text"),
+              ),
+            }
+          : null,
     };
   });
 
@@ -380,6 +475,20 @@ try {
   assert.equal(report.lyrics.topFadeLayers, 0, "歌词头部与滚动区之间不应保留阴影层");
   assert.equal(report.lyrics.scrollOverlays, 0, "歌词页不应保留额外滚动遮罩层");
   assert.ok(Number(report.lyrics.lyricsZ) > Number(report.lyrics.cavaZ), "CAVA 应位于歌词后方");
+  assert.ok(report.lyrics.lyricHitArea, "应能测量歌词文字与整行的命中范围");
+  assert.ok(
+    report.lyrics.lyricHitArea.lineWidth - report.lyrics.lyricHitArea.textWidth > 80,
+    "短歌词文字不应撑满整行，悬浮范围必须贴合文字",
+  );
+  assert.ok(
+    report.lyrics.lyricHitArea.centerHitsText,
+    "歌词文字中心应命中文字自身",
+  );
+  assert.equal(
+    report.lyrics.lyricHitArea.rightEdgeHitsText,
+    false,
+    "歌词行右侧空白不应命中文字悬浮效果",
+  );
 
   const lyricCount = await page.locator(".lyric-line").count();
   await page.locator(".lyric-line").nth(Math.min(24, lyricCount - 1)).click();

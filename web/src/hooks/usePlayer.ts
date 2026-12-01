@@ -13,6 +13,7 @@ export interface Player {
   buffering: boolean;
   currentTime: number;
   duration: number;
+  getCurrentTime: () => number;
   error: string | null;
   analyser: AnalyserNode | null;
   playTrack: (index: number, autoplay?: boolean) => void;
@@ -193,6 +194,7 @@ export function usePlayer(tracks: Track[], appName: string): Player {
   );
 
   const clearError = useCallback(() => setError(null), []);
+  const getCurrentTime = useCallback(() => audio.currentTime || 0, [audio]);
 
   useEffect(() => {
     const onPlay = () => {
@@ -340,6 +342,7 @@ export function usePlayer(tracks: Track[], appName: string): Player {
     buffering,
     currentTime,
     duration,
+    getCurrentTime,
     error,
     analyser,
     playTrack,

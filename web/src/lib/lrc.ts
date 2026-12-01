@@ -93,11 +93,11 @@ export function parseLRC(raw: string): LyricDocument {
   return { lines, synced: true };
 }
 
-export function activeLyricIndex(lines: LyricLine[], currentTime: number): number {
+export function lyricIndexAtTime(lines: LyricLine[], currentTime: number): number {
   if (lines.length === 0 || currentTime < 0 || lines[0].time < 0) {
     return -1;
   }
-  if (currentTime + 0.02 < lines[0].time) {
+  if (currentTime < lines[0].time) {
     return -1;
   }
   let low = 0;
@@ -105,7 +105,7 @@ export function activeLyricIndex(lines: LyricLine[], currentTime: number): numbe
   let result = -1;
   while (low <= high) {
     const middle = (low + high) >> 1;
-    if (lines[middle].time <= currentTime + 0.02) {
+    if (lines[middle].time <= currentTime) {
       result = middle;
       low = middle + 1;
     } else {

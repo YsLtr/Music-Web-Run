@@ -188,13 +188,22 @@ function TrackRow({ track, index, resultIndex, active, playing, onSelect }: Trac
 
 function TrackSkeleton() {
   return (
-    <div className="track-skeleton" aria-label="正在加载音乐列表" role="status">
+    <div
+      className="track-list track-skeleton"
+      aria-label="正在加载音乐列表"
+      role="status"
+    >
       {Array.from({ length: 8 }, (_, index) => (
         <div className="skeleton-row" key={index}>
-          <span />
-          <span />
-          <span />
-          <span />
+          <span className="skeleton-number" aria-hidden="true" />
+          <span className="skeleton-cover" aria-hidden="true" />
+          <span className="skeleton-main" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          <span className="skeleton-album" aria-hidden="true" />
+          <span className="skeleton-file" aria-hidden="true" />
+          <span className="skeleton-tail" aria-hidden="true" />
         </div>
       ))}
     </div>
