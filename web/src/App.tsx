@@ -121,7 +121,6 @@ export function App() {
         aria-hidden="true"
       />
       <div className="app-veil" aria-hidden="true" />
-      <div className="app-grid" aria-hidden="true" />
       <Cava
         analyser={player.analyser}
         playing={player.isPlaying}
@@ -150,7 +149,6 @@ export function App() {
         )}
       </main>
 
-      <div className="screen-vignette" aria-hidden="true" />
       <div className="sr-only" aria-live="polite">
         {player.currentTrack
           ? `${player.isPlaying ? "正在播放" : "已暂停"} ${player.currentTrack.title}`

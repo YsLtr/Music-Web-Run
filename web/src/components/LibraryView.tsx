@@ -130,7 +130,6 @@ export function LibraryView({
             </div>
           )}
         </div>
-        <div className="view-scroll-fade library-scroll-fade is-bottom" aria-hidden="true" />
       </div>
     </section>
   );

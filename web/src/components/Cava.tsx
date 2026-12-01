@@ -116,7 +116,7 @@ export function Cava({ analyser, playing }: CavaProps) {
       className={`cava-surface ${playing ? "is-playing" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
       data-cava-angle="17"
-      data-cava-render="flat-backdrop-saturation"
+      data-cava-render="flat-backdrop-brightness"
       aria-hidden="true"
     >
       <div className="cava-stage">

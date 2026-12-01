@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { fetchLyrics } from "../lib/api";
 import { activeLyricIndex, parseLRC } from "../lib/lrc";
 import type { LyricDocument, Track } from "../types";
-import { MusicNoteIcon, SparkIcon } from "./Icons";
+import { MusicNoteIcon } from "./Icons";
 
 interface LyricsViewProps {
   track: Track;
@@ -127,10 +127,6 @@ export function LyricsView({
     >
       <div className="view-meta lyrics-meta">
         <div>
-          <span className="eyebrow">
-            <SparkIcon />
-            NOW PLAYING / LYRICS
-          </span>
           <h1>{track.title}</h1>
           <p>
             {track.artist || "未知艺术家"}
@@ -212,7 +208,6 @@ export function LyricsView({
           )}
           <div className="lyrics-spacer is-tail" aria-hidden="true" />
         </div>
-        <div className="view-scroll-fade lyrics-scroll-fade is-bottom" aria-hidden="true" />
       </div>
     </section>
   );

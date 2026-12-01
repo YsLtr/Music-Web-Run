@@ -149,20 +149,6 @@
   display: none;
 }
 
-.view-scroll-fade {
-  position: absolute;
-  right: 0;
-  left: 0;
-  z-index: 2;
-  height: clamp(28px, 5vh, 54px);
-  pointer-events: none;
-}
-
-.view-scroll-fade.is-bottom {
-  bottom: 0;
-  background: linear-gradient(0deg, rgb(9 11 13 / 0.9), rgb(9 11 13 / 0));
-}
-
 .lyrics-spacer {
   height: clamp(32px, 7vh, 74px);
   pointer-events: none;

@@ -9,7 +9,7 @@
   user-select: none;
   -webkit-user-select: none;
   contain: layout paint style;
-  mix-blend-mode: saturation;
+  mix-blend-mode: screen;
   transform: rotate(-17deg);
   transform-origin: 50% 100%;
 }
@@ -18,7 +18,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.5;
+  opacity: 0.56;
 }
 
 .cava-bars {
@@ -32,8 +32,8 @@
   height: 100%;
   min-width: 3px;
   border-radius: 4px 4px 1px 1px;
-  opacity: 0.58;
-  background: rgb(126 210 230 / 0.55);
+  opacity: 0.62;
+  background: rgb(204 238 248 / 0.48);
   backface-visibility: hidden;
   transform: scaleY(0);
   transform-origin: 50% 100%;

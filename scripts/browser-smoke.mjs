@@ -122,8 +122,13 @@ try {
       globalLayers: {
         atmosphere: Boolean(document.querySelector(".app-atmosphere")),
         veil: Boolean(document.querySelector(".app-veil")),
-        grid: Boolean(document.querySelector(".app-grid")),
       },
+      decorativeOverlays: document.querySelectorAll(
+        ".app-grid, .screen-vignette, .view-scroll-fade",
+      ).length,
+      blurredLayers: [...document.querySelectorAll("*")].filter((element) =>
+        getComputedStyle(element).filter.includes("blur("),
+      ).length,
       canvasCount: document.querySelectorAll("canvas").length,
     };
   });
@@ -142,14 +147,14 @@ try {
   assert.equal(report.library.cavaMasks, 0, "不应保留 CAVA 模糊遮罩");
   assert.equal(
     report.library.cavaRender,
-    "flat-backdrop-saturation",
-    "CAVA 应使用平面背景增色渲染",
+    "flat-backdrop-brightness",
+    "CAVA 应使用平面背景提亮渲染",
   );
   assert.match(report.library.cavaTransform, /^matrix\(/, "CAVA 应为平面 2D 变换");
   assert.equal(
     report.library.cavaMixBlendMode,
-    "saturation",
-    "CAVA 应仅增强下方背景的饱和度",
+    "screen",
+    "CAVA 应通过 screen 混合提高背景亮度",
   );
   assert.equal(report.library.cavaBarFilter, "none", "CAVA 柱条不应额外使用滤镜");
   assert.doesNotMatch(
@@ -159,10 +164,12 @@ try {
   );
   assert.equal(
     report.library.cavaBarBackgroundColor,
-    "rgba(126, 210, 230, 0.55)",
+    "rgba(204, 238, 248, 0.48)",
     "CAVA 柱条应使用统一半透明背景色",
   );
   assert.equal(report.library.cavaBarBackground, "none", "CAVA 柱条不应再使用上下渐变");
+  assert.equal(report.library.decorativeOverlays, 0, "应移除多余的网格、暗角和滚动遮罩层");
+  assert.equal(report.library.blurredLayers, 1, "只应保留背景封面所需的一层模糊");
   assert.equal(
     report.library.cavaBarHasInlineBackground,
     false,
@@ -267,6 +274,9 @@ try {
       vinyl: vinyl?.toJSON(),
       vinylVisibleRatio:
         vinyl && vinyl.width > 0 ? vinylVisibleWidth / vinyl.width : null,
+      vinylShadowFilter: document.querySelector(".vinyl-shadow")
+        ? getComputedStyle(document.querySelector(".vinyl-shadow")).filter
+        : null,
     };
   });
 
@@ -284,6 +294,7 @@ try {
     Math.abs(report.libraryPlaying.vinylVisibleRatio - 0.4) < 0.02,
     "音乐列表唱片应与歌词页一致，露出 2/5",
   );
+  assert.equal(report.libraryPlaying.vinylShadowFilter, "none", "唱片阴影不应再叠加模糊层");
   assert.notEqual(signatureBefore, signatureAfter, "播放时 CAVA 应随实际声音变化");
 
   await switchViewByVinyl(".lyrics-view");
@@ -317,6 +328,7 @@ try {
       cavaHints: document.querySelectorAll(".cava-hint, .cava-return-hint, .cava-mark").length,
       cavaMasks: document.querySelectorAll(".cava-blur, .cava-glow, .cava-reflection").length,
       topFadeLayers: document.querySelectorAll(".lyrics-scroll-fade.is-top").length,
+      scrollOverlays: document.querySelectorAll(".view-scroll-fade").length,
       lyricsZ: scrollShell ? getComputedStyle(scrollShell).zIndex : null,
       cavaZ: surface ? getComputedStyle(surface).zIndex : null,
       surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
@@ -366,6 +378,7 @@ try {
   );
   assert.equal(report.lyrics.lyricUserSelect, "none", "歌词文字不可选中");
   assert.equal(report.lyrics.topFadeLayers, 0, "歌词头部与滚动区之间不应保留阴影层");
+  assert.equal(report.lyrics.scrollOverlays, 0, "歌词页不应保留额外滚动遮罩层");
   assert.ok(Number(report.lyrics.lyricsZ) > Number(report.lyrics.cavaZ), "CAVA 应位于歌词后方");
 
   const lyricCount = await page.locator(".lyric-line").count();
