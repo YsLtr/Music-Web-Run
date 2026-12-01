@@ -259,6 +259,18 @@
     rgb(8 12 14 / 0.2);
 }
 
+.track-shell.is-queued + .track-shell.is-queued .track-row {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-top-color: transparent;
+}
+
+.track-shell.is-queued:has(+ .track-shell.is-queued) .track-row {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-color: transparent;
+}
+
 .track-row:focus-visible {
   z-index: 2;
   outline-offset: -2px;
