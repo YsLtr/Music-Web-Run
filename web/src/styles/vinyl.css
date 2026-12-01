@@ -6,7 +6,7 @@
   width: var(--vinyl-size, clamp(240px, 30vw, 420px));
   aspect-ratio: 1;
   pointer-events: none;
-  transform: translate(-60%, -50%);
+  transform: translate(calc(var(--vinyl-visible, 40%) - 100%), -50%);
   animation: vinyl-emerge 640ms var(--ease-out) both;
 }
 

@@ -28,8 +28,9 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       const railBounds = rail.getBoundingClientRect();
       const mainBounds = main.getBoundingClientRect();
       const size = Math.min((progressBounds.height * 2) / 3, mainBounds.width * 0.56);
+      const revealRatio = Math.min(0.4, Math.max(0.18, mainBounds.width / 3000));
       app.style.setProperty("--vinyl-size", `${size}px`);
-      app.style.setProperty("--vinyl-visible", `${size * 0.4}px`);
+      app.style.setProperty("--vinyl-visible", `${size * revealRatio}px`);
       app.style.setProperty("--vinyl-center-y", `${progressBounds.top + progressBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-rail-edge", `${railBounds.right - appBounds.left}px`);
     };
@@ -39,6 +40,7 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
     const observer = new ResizeObserver(updateGeometry);
     observer.observe(progress);
     observer.observe(rail);
+    observer.observe(main);
     window.addEventListener("resize", updateGeometry);
     return () => {
       window.cancelAnimationFrame(frame);
