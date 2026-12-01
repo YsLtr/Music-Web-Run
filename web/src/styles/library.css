@@ -276,6 +276,8 @@
 }
 
 .track-shell.is-queued .track-row.is-active::before {
+  inset: -1px;
+  border-radius: 12px;
   border-color: rgb(var(--accent-rgb) / 0.26);
 }
 
