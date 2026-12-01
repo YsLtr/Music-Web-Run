@@ -17,7 +17,6 @@ interface LyricsViewProps {
   currentTime: number;
   duration: number;
   isPlaying: boolean;
-  instrumental: boolean;
   getCurrentTime: () => number;
   onSeek: (seconds: number) => void;
 }
@@ -51,7 +50,6 @@ export function LyricsView({
   currentTime,
   duration,
   isPlaying,
-  instrumental,
   getCurrentTime,
   onSeek,
 }: LyricsViewProps) {
@@ -215,7 +213,7 @@ export function LyricsView({
 
   return (
     <section
-      className={`view-stage lyrics-view ${scrolling ? "is-scrolling" : ""} ${instrumental ? "is-instrumental" : ""}`}
+      className={`view-stage lyrics-view ${scrolling ? "is-scrolling" : ""}`}
       aria-label={`${track.title} 的歌词`}
     >
       <div className="view-meta lyrics-meta">
@@ -239,79 +237,60 @@ export function LyricsView({
         </div>
       </div>
 
-      {instrumental ? (
-        <div className="lyrics-instrumental-stage">
-          <div className="lyrics-empty lyrics-instrumental-copy">
-            <h2>让音乐自己说话</h2>
-            <p>这首歌没有内嵌 LRC 歌词。CAVA 正在环绕唱片呼吸。</p>
-          </div>
+      <div className="view-scroll-shell lyrics-scroll-shell">
+        <div
+          className={`view-scroll lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
+          ref={scrollRef}
+          onWheel={() => {
+            beginManualScroll();
+          }}
+          onTouchMove={() => {
+            beginManualScroll();
+          }}
+          onScroll={onLyricsScroll}
+        >
+          <div className="lyrics-spacer" aria-hidden="true" />
+          {visibleLyrics.loading ? (
+            <div className="lyrics-loading" role="status">
+              <span />
+              <span />
+              <span />
+            </div>
+          ) : visibleLyrics.error ? (
+            <div className="lyrics-empty" role="alert">
+              <MusicNoteIcon size={28} />
+              <h2>歌词没有抵达</h2>
+              <p>{visibleLyrics.error}</p>
+              <button type="button" data-gesture-ignore onClick={() => setRetryToken((value) => value + 1)}>
+                重新加载
+              </button>
+            </div>
+          ) : hasLines ? (
+            <div className="lyric-lines">
+              {visibleLyrics.document?.lines.map((line, index) => {
+                const active = synced && index === highlightIndex;
+                return (
+                  <button
+                    key={line.id}
+                    type="button"
+                    className={`lyric-line ${active ? "is-active" : ""}`}
+                    disabled={!synced}
+                    onClick={() => {
+                      if (synced && line.time >= 0) {
+                        onSeek(line.time);
+                      }
+                    }}
+                  >
+                    <span className="lyric-text">{line.text}</span>
+                    {line.translation ? <span className="lyric-translation">{line.translation}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="lyrics-spacer is-tail" aria-hidden="true" />
         </div>
-      ) : (
-        <div className="view-scroll-shell lyrics-scroll-shell">
-          <div
-            className={`view-scroll lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
-            ref={scrollRef}
-            onWheel={() => {
-              beginManualScroll();
-            }}
-            onTouchMove={() => {
-              beginManualScroll();
-            }}
-            onScroll={onLyricsScroll}
-          >
-            <div className="lyrics-spacer" aria-hidden="true" />
-            {visibleLyrics.loading ? (
-              <div className="lyrics-loading" role="status">
-                <span />
-                <span />
-                <span />
-              </div>
-            ) : visibleLyrics.error ? (
-              <div className="lyrics-empty" role="alert">
-                <MusicNoteIcon size={28} />
-                <h2>歌词没有抵达</h2>
-                <p>{visibleLyrics.error}</p>
-                <button type="button" data-gesture-ignore onClick={() => setRetryToken((value) => value + 1)}>
-                  重新加载
-                </button>
-              </div>
-            ) : hasLines ? (
-              <div className="lyric-lines">
-                {visibleLyrics.document?.lines.map((line, index) => {
-                  const active = synced && index === highlightIndex;
-                  return (
-                    <button
-                      key={line.id}
-                      type="button"
-                      className={`lyric-line ${active ? "is-active" : ""}`}
-                      disabled={!synced}
-                      onClick={() => {
-                        if (synced && line.time >= 0) {
-                          onSeek(line.time);
-                        }
-                      }}
-                    >
-                      <span className="lyric-text">{line.text}</span>
-                      {line.translation ? <span className="lyric-translation">{line.translation}</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="lyrics-empty">
-                <div className="instrumental-mark" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </div>
-                <h2>让音乐自己说话</h2>
-                <p>这首歌没有内嵌 LRC 歌词。CAVA 仍会随声音呼吸。</p>
-              </div>
-            )}
-            <div className="lyrics-spacer is-tail" aria-hidden="true" />
-          </div>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

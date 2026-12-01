@@ -181,7 +181,6 @@ export function App() {
             currentTime={player.currentTime}
             duration={player.duration}
             isPlaying={player.isPlaying}
-            instrumental={instrumentalStage}
             getCurrentTime={player.getCurrentTime}
             onSeek={player.seek}
           />
