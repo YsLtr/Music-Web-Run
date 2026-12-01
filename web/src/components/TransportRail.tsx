@@ -1,24 +1,15 @@
 import { formatTime } from "../lib/format";
 import type { Player } from "../hooks/usePlayer";
-import type { Track, ViewMode } from "../types";
-import { CoverArt } from "./CoverArt";
-import { MusicNoteIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "./Icons";
+import type { Track } from "../types";
+import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "./Icons";
 
 interface TransportRailProps {
   player: Player;
   tracks: Track[];
-  view: ViewMode;
   compact: boolean;
-  onToggleView: () => void;
 }
 
-export function TransportRail({
-  player,
-  tracks,
-  view,
-  compact,
-  onToggleView,
-}: TransportRailProps) {
+export function TransportRail({ player, tracks, compact }: TransportRailProps) {
   const { currentTrack, isPlaying, currentTime, duration, buffering } = player;
   const canUseTransport = tracks.length > 0;
   const canSkip = tracks.length > 1;
@@ -60,29 +51,7 @@ export function TransportRail({
       </div>
 
       <div className="rail-scrub">
-        <button
-          type="button"
-          className={`rail-vinyl ${isPlaying ? "is-playing" : ""} ${view === "lyrics" ? "is-lyrics" : ""}`}
-          onClick={onToggleView}
-          disabled={!currentTrack}
-          aria-label={view === "lyrics" ? "关闭歌词，返回唱片库" : "打开歌词视图"}
-          title={view === "lyrics" ? "返回唱片库" : "查看歌词"}
-        >
-          {currentTrack ? (
-            <span className="rail-vinyl-record vinyl-record">
-              <span className="vinyl-picture">
-                <CoverArt track={currentTrack} size="thumb" eager className="vinyl-cover" />
-              </span>
-              <span className="vinyl-grooves" aria-hidden="true" />
-              <span className="vinyl-sheen" aria-hidden="true" />
-              <span className="vinyl-hole" aria-hidden="true" />
-            </span>
-          ) : (
-            <span className="rail-vinyl-record is-empty" aria-hidden="true">
-              <MusicNoteIcon size={16} />
-            </span>
-          )}
-        </button>
+        <span className="rail-vinyl-slot" aria-hidden="true" />
 
         <div className="rail-scrub-main">
           <div className="rail-clock" aria-hidden="true">

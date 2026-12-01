@@ -18,8 +18,9 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
     const app = container?.closest(".app-shell") as HTMLElement | null;
     const progress = document.querySelector<HTMLElement>(".vertical-progress");
     const rail = document.querySelector<HTMLElement>(".transport-rail");
+    const slot = document.querySelector<HTMLElement>(".rail-vinyl-slot");
     const main = document.querySelector<HTMLElement>(".main-stage");
-    if (!container || !app || !progress || !rail || !main) {
+    if (!container || !app || !progress || !rail || !slot || !main) {
       return;
     }
 
@@ -27,6 +28,7 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
       const appBounds = app.getBoundingClientRect();
       const progressBounds = progress.getBoundingClientRect();
       const railBounds = rail.getBoundingClientRect();
+      const slotBounds = slot.getBoundingClientRect();
       const mainBounds = main.getBoundingClientRect();
       const size = compact
         ? Math.min(mainBounds.width * 0.58, mainBounds.height * 0.42, 320)
@@ -38,6 +40,8 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
       app.style.setProperty("--vinyl-clearance", `${visible}px`);
       app.style.setProperty("--vinyl-center-y", `${progressBounds.top + progressBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-rail-edge", `${railBounds.right - appBounds.left}px`);
+      app.style.setProperty("--vinyl-mini-x", `${slotBounds.left + slotBounds.width / 2 - appBounds.left}px`);
+      app.style.setProperty("--vinyl-mini-y", `${slotBounds.top + slotBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-stage-center-x", `${mainBounds.left + mainBounds.width / 2 - appBounds.left}px`);
       app.style.setProperty("--vinyl-stage-center-y", `${mainBounds.top + mainBounds.height / 2 - appBounds.top}px`);
     };
@@ -47,6 +51,7 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
     const observer = new ResizeObserver(updateGeometry);
     observer.observe(progress);
     observer.observe(rail);
+    observer.observe(slot);
     observer.observe(main);
     window.addEventListener("resize", updateGeometry);
     return () => {
@@ -59,6 +64,8 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
         "--vinyl-clearance",
         "--vinyl-center-y",
         "--vinyl-rail-edge",
+        "--vinyl-mini-x",
+        "--vinyl-mini-y",
         "--vinyl-stage-center-x",
         "--vinyl-stage-center-y",
       ]) {

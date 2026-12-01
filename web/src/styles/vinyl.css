@@ -11,7 +11,8 @@
   transition:
     top 620ms var(--ease-out),
     left 620ms var(--ease-out),
-    transform 620ms var(--ease-out);
+    transform 620ms var(--ease-out),
+    width 620ms var(--ease-out);
 }
 
 .app-shell.is-instrumental-stage .vinyl-float {
@@ -201,12 +202,32 @@
 }
 
 @media (max-width: 760px) and (orientation: portrait) {
-  .app-shell.is-portrait-mobile:not(.is-instrumental-stage) .vinyl-float {
-    display: none;
+  .app-shell.is-portrait-mobile .vinyl-float {
+    top: var(--vinyl-mini-y, 50%);
+    left: var(--vinyl-mini-x, 50%);
+    z-index: 21;
+    width: 52px;
+    transform: translate(-50%, -50%);
   }
 
   .app-shell.is-portrait-mobile.is-instrumental-stage .vinyl-float {
-    z-index: 13;
+    top: var(--vinyl-stage-center-y, 50%);
+    left: var(--vinyl-stage-center-x, 50%);
+    width: var(--vinyl-size, 226px);
+  }
+
+  .app-shell.is-portrait-mobile:not(.is-instrumental-stage) .vinyl-float .vinyl-record {
+    box-shadow:
+      0 4px 12px rgb(0 0 0 / 0.42),
+      inset 0 0 12px rgb(0 0 0 / 0.6);
+  }
+
+  .app-shell.is-portrait-mobile:not(.is-instrumental-stage) .vinyl-float .vinyl-hole {
+    width: 6px;
+    height: 6px;
+    box-shadow:
+      0 0 0 2px rgb(0 0 0 / 0.28),
+      0 0 6px rgb(0 0 0 / 0.76);
   }
 }
 

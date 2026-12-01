@@ -305,10 +305,14 @@ function scrollLyricLineToPlayhead(
     return;
   }
   const containerRect = container.getBoundingClientRect();
+  const app = document.querySelector<HTMLElement>(".app-shell");
   const vinylRect =
     document.querySelector<HTMLElement>(".vinyl-float")?.getBoundingClientRect();
+  const dockedMini =
+    (app?.classList.contains("is-portrait-mobile") ?? false) &&
+    !app?.classList.contains("is-instrumental-stage");
   const playheadY =
-    vinylRect && vinylRect.width > 0 && vinylRect.height > 0
+    vinylRect && vinylRect.width > 0 && vinylRect.height > 0 && !dockedMini
       ? vinylRect.top + vinylRect.height / 2
       : containerRect.top + (containerRect.height * 3) / 7;
   const target =

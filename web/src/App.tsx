@@ -169,9 +169,7 @@ export function App() {
       <TransportRail
         player={player}
         tracks={tracks}
-        view={view}
         compact={portraitMobile}
-        onToggleView={toggleView}
       />
       {player.currentTrack ? (
         <VinylPlayer
