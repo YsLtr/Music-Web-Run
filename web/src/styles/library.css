@@ -1,4 +1,5 @@
 .library-view {
+  --track-pull: clamp(24px, 3.2vw, 38px);
   min-width: 0;
 }
 
@@ -27,6 +28,13 @@
   display: flex;
   flex-direction: column;
   padding-bottom: clamp(28px, 5vh, 54px);
+}
+
+.view-scroll.library-scroll {
+  padding-left: max(
+    clamp(24px, 8vw, 150px),
+    calc(var(--vinyl-clearance, 0px) + var(--track-pull) + clamp(18px, 2vw, 30px))
+  );
 }
 
 .search-box {
@@ -202,7 +210,7 @@
 }
 
 .track-shell.is-queued .track-row {
-  --track-offset: -38px;
+  --track-offset: calc(var(--track-pull) * -1);
 }
 
 .track-row.is-dragging {
@@ -792,10 +800,6 @@
 
   .play-all {
     gap: 4px;
-  }
-
-  .track-shell.is-queued .track-row {
-    --track-offset: -24px;
   }
 
   .playlist-remove {
