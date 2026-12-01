@@ -166,6 +166,20 @@
   position: relative;
   width: 100%;
   border-radius: 12px;
+  isolation: isolate;
+}
+
+.track-shell.is-queued::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 1px solid rgb(var(--accent-rgb) / 0.14);
+  border-radius: 12px;
+  background:
+    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.055), rgb(var(--accent-rgb) / 0.16)),
+    rgb(8 12 14 / 0.2);
+  pointer-events: none;
 }
 
 .track-row,
@@ -248,7 +262,7 @@
 .playlist-tag {
   position: absolute;
   top: 50%;
-  right: 5px;
+  right: 4px;
   z-index: 3;
   display: inline-grid;
   place-items: center;
@@ -769,7 +783,7 @@
   }
 
   .playlist-tag {
-    right: 2px;
+    right: 1px;
     min-width: 22px;
     height: 27px;
     padding: 0 4px;

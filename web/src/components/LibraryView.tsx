@@ -58,6 +58,7 @@ export function LibraryView({
 
   const hasTracks = tracks.length > 0;
   const hasResults = filtered.length > 0;
+  const hasPlaylist = playlist.length > 0;
 
   return (
     <section className="view-stage library-view" aria-busy={loading} aria-label="音乐列表">
@@ -98,13 +99,19 @@ export function LibraryView({
           <button
             type="button"
             className="play-all"
-            onClick={onPlayPlaylist}
-            disabled={playlist.length === 0}
-            title={playlist.length > 0 ? `按列表顺序播放 ${playlist.length} 首歌曲` : "左划歌曲加入播放列表"}
+            onClick={() => {
+              if (hasPlaylist) {
+                onPlayPlaylist();
+              } else if (filtered[0]) {
+                onSelect(filtered[0].index);
+              }
+            }}
+            disabled={hasPlaylist ? false : !hasResults}
+            title={hasPlaylist ? `按列表顺序播放 ${playlist.length} 首歌曲` : "按全部歌曲顺序播放"}
           >
             <PlayIcon size={16} />
-            <span className="play-all-label">播放列表</span>
-            {playlist.length > 0 ? <span className="play-all-count">{playlist.length}</span> : null}
+            <span className="play-all-label">{hasPlaylist ? "播放列表" : "播放全部"}</span>
+            {hasPlaylist ? <span className="play-all-count">{playlist.length}</span> : null}
           </button>
         </div>
       </div>
