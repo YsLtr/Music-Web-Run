@@ -17,7 +17,7 @@
 .app-shell.is-instrumental-stage .vinyl-float {
   top: var(--vinyl-stage-center-y, 50%);
   left: var(--vinyl-stage-center-x, 50%);
-  transform: translate(-50%, -50%) scale(1.045);
+  transform: translate(-50%, -50%);
 }
 
 .vinyl-button {
