@@ -246,25 +246,34 @@
 }
 
 .track-shell.is-queued .track-row {
+  background: transparent;
+}
+
+.track-shell.is-queued .track-row::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: 12px;
   background:
     linear-gradient(90deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.14)),
     rgb(8 12 14 / 0.18);
+  pointer-events: none;
 }
 
-.track-shell.is-queued .track-row:hover {
-  background:
-    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.09), rgb(var(--accent-rgb) / 0.18)),
-    rgb(8 12 14 / 0.2);
-}
-
-.track-shell.is-queued + .track-shell.is-queued .track-row {
+.track-shell.is-queued + .track-shell.is-queued .track-row::before {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.track-shell.is-queued:has(+ .track-shell.is-queued) .track-row {
+.track-shell.is-queued:has(+ .track-shell.is-queued) .track-row::before {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+.track-shell.is-queued .track-row:hover {
+  background: transparent;
+  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
 }
 
 .track-row:focus-visible {
