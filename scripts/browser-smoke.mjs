@@ -89,24 +89,25 @@ await page.locator(".lyrics-view").waitFor();
 await page.waitForTimeout(900);
 await page.screenshot({ path: `${outputDir}/04-lyrics.png` });
 report.lyrics = await page.evaluate(() => {
-  const canvas = document.querySelector(".cava-stage canvas");
-  let painted = 0;
-  if (canvas) {
-    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-    for (let index = 3; index < pixels.length; index += 4) {
-      if (pixels[index] > 4) painted += 1;
-    }
-  }
+  const bars = [...document.querySelectorAll(".cava-bar")];
   const surface = document.querySelector(".cava-surface");
   const blur = document.querySelector(".cava-blur");
+  const scrollShell = document.querySelector(".lyrics-scroll-shell");
   return {
     title: document.querySelector(".lyrics-meta h1")?.innerText,
     lyricCount: document.querySelectorAll(".lyric-line").length,
-    cavaPaintedPixels: painted,
+    cavaBarCount: bars.length,
+    cavaBarTransforms: bars.slice(0, 3).map((bar) => bar.style.transform),
     cavaBackdrop: blur ? getComputedStyle(blur).backdropFilter : null,
     cavaAngle: surface ? getComputedStyle(surface).transform : null,
     surfaceClass: surface?.className,
     surfaceRect: surface?.getBoundingClientRect().toJSON(),
+    surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
+    surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
+    lyricsZ: scrollShell ? getComputedStyle(scrollShell).zIndex : null,
+    scrollMask: document.querySelector(".lyrics-scroll")
+      ? getComputedStyle(document.querySelector(".lyrics-scroll")).maskImage
+      : null,
     vinylText: document.querySelector(".vinyl-button")?.innerText || "",
     vinylEdgeLabels: document.querySelectorAll(".vinyl-edge-label").length,
     lyricUserSelect: document.querySelector(".lyric-line")
@@ -126,48 +127,54 @@ if (firstLyric) {
 
 const cavaPoints = await page.evaluate(() => {
   const surface = document.querySelector(".cava-surface");
+  const origin = document.querySelector(".cava-origin");
   const lyrics = document.querySelector(".lyrics-view");
-  if (!surface || !lyrics) {
+  if (!surface || !origin || !lyrics) {
     return null;
   }
   const bounds = surface.getBoundingClientRect();
   const clip = lyrics.getBoundingClientRect();
+  const originRect = origin.getBoundingClientRect();
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(surface).transform);
+  const width = surface.clientWidth;
+  const height = surface.clientHeight;
   const left = Math.max(bounds.left, clip.left, 0);
   const right = Math.min(bounds.right, clip.right, window.innerWidth);
   const points = [];
-  for (let y = Math.max(0, bounds.top) + 4; y < Math.min(window.innerHeight, bounds.bottom); y += 8) {
-    for (let x = Math.max(0, bounds.left) + 4; x < Math.min(window.innerWidth, bounds.right); x += 8) {
-      const element = document.elementFromPoint(x, y);
-      if (element?.closest(".cava-surface") === surface) {
+  for (let localY = -height * 0.86; localY <= -height * 0.12; localY += height * 0.02) {
+    for (let localX = -width * 0.48; localX <= width * 0.48; localX += width * 0.01) {
+      const screen = matrix.transformPoint(new DOMPoint(localX, localY));
+      const x = originRect.left + screen.x;
+      const y = originRect.top + screen.y;
+      if (x > clip.left + 2 && x < clip.right - 2 && y > clip.top + 2 && y < clip.bottom - 2) {
         points.push({ x, y, position: (x - left) / Math.max(right - left, 1) });
       }
     }
   }
-  const rightPoint = points.filter((point) => point.position > 0.9).sort((a, b) => b.position - a.position)[0];
-  const leftPoint = points.filter((point) => point.position < 0.1).sort((a, b) => a.position - b.position)[0];
+  const rightPoint = points
+    .filter((point) => point.position > 0.93)
+    .sort((a, b) => a.y - b.y)[0];
+  const leftPoint = points
+    .filter((point) => point.position < 0.07)
+    .sort((a, b) => b.y - a.y)[0];
   return rightPoint && leftPoint ? { left: leftPoint, right: rightPoint } : null;
 });
 
-const canvasAlpha = () =>
+const barProfile = () =>
   page.evaluate(() => {
-    const canvas = document.querySelector(".cava-stage canvas");
-    if (!canvas) {
-      return { left: 0, right: 0 };
-    }
-    const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
-    let left = 0;
-    let right = 0;
-    for (let y = 0; y < canvas.height; y += 2) {
-      for (let x = 0; x < canvas.width; x += 2) {
-        const alpha = pixels[(y * canvas.width + x) * 4 + 3];
-        if (x < canvas.width * 0.3) {
-          left += alpha;
-        } else if (x > canvas.width * 0.7) {
-          right += alpha;
-        }
-      }
-    }
-    return { left, right };
+    const levels = [...document.querySelectorAll(".cava-bar")].map((bar) => {
+      const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+      return match ? Number(match[1]) : 0;
+    });
+    const left = levels.slice(0, Math.floor(levels.length * 0.3));
+    const right = levels.slice(Math.ceil(levels.length * 0.7));
+    const sum = (values) => values.reduce((total, value) => total + value, 0);
+    return {
+      left: sum(left),
+      right: sum(right),
+      leftSignature: left.join(","),
+      rightSignature: right.join(","),
+    };
   });
 
 if (cavaPoints) {
@@ -176,7 +183,7 @@ if (cavaPoints) {
     x: (left.x + right.x) / 2,
     y: (left.y + right.y) / 2,
   };
-  const beforeAlpha = await canvasAlpha();
+  const beforeProfile = await barProfile();
   const beforeBounds = await page.evaluate(() =>
     document.querySelector(".cava-surface")?.getBoundingClientRect().toJSON(),
   );
@@ -189,7 +196,10 @@ if (cavaPoints) {
     );
     await page.waitForTimeout(12);
   }
-  const duringAlpha = await canvasAlpha();
+  await page.waitForTimeout(80);
+  const duringProfileA = await barProfile();
+  await page.waitForTimeout(300);
+  const duringProfileB = await barProfile();
   report.cavaDrag = await page.evaluate(() => {
     const surface = document.querySelector(".cava-surface");
     return {
@@ -201,10 +211,17 @@ if (cavaPoints) {
     };
   });
   report.cavaDrag.beforeBounds = beforeBounds;
-  report.cavaDrag.leftPaintedBefore = beforeAlpha.left;
-  report.cavaDrag.rightPaintedBefore = beforeAlpha.right;
-  report.cavaDrag.leftPaintedDuring = duringAlpha.left;
-  report.cavaDrag.rightPaintedDuring = duringAlpha.right;
+  report.cavaDrag.leftScaleBefore = beforeProfile.left;
+  report.cavaDrag.rightScaleBefore = beforeProfile.right;
+  report.cavaDrag.leftScaleDuring = duringProfileA.left;
+  report.cavaDrag.rightScaleDuring = duringProfileA.right;
+  report.cavaDrag.rightFrozen =
+    duringProfileA.right === duringProfileB.right &&
+    duringProfileA.rightSignature === duringProfileB.rightSignature;
+  report.cavaDrag.leftStillAnimating =
+    duringProfileA.leftSignature !== duringProfileB.leftSignature;
+  report.cavaDrag.rightStillVisible =
+    duringProfileA.right > beforeProfile.right * 0.7;
   await page.screenshot({ path: `${outputDir}/05-cava-drag.png` });
   await page.mouse.up();
   await page.waitForTimeout(200);
@@ -263,25 +280,40 @@ report.cavaOutsideGesture = await page.evaluate(() => ({
 }));
 await page.mouse.up();
 
-const scrollBox = await page.locator(".lyrics-scroll").boundingBox();
-if (scrollBox) {
-  await page.mouse.move(
-    scrollBox.x + scrollBox.width * 0.5,
-    scrollBox.y + scrollBox.height * 0.5,
-  );
+if (cavaPoints) {
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = ".lyrics-spacer.is-tail{height:1200px!important}";
+    document.head.appendChild(style);
+  });
+  await page.waitForTimeout(100);
+  const beforeScrollProfile = await barProfile();
+  const beforeScrollTop = await page.locator(".lyrics-scroll").evaluate((element) => element.scrollTop);
+  await page.mouse.move(cavaPoints.right.x, cavaPoints.right.y);
   await page.mouse.wheel(0, 320);
-  await page.waitForTimeout(60);
-  report.manualScroll = await page.evaluate(() => ({
-    viewClass: document.querySelector(".lyrics-view")?.className,
-    cavaSuspended: document.querySelector(".cava-surface")?.dataset.cavaSuspended,
-    backdrop: getComputedStyle(document.querySelector(".cava-blur")).backdropFilter,
-  }));
-  await page.waitForTimeout(260);
-  report.manualScrollRestored = await page.evaluate(() => ({
-    viewClass: document.querySelector(".lyrics-view")?.className,
-    cavaSuspended: document.querySelector(".cava-surface")?.dataset.cavaSuspended,
-    backdrop: getComputedStyle(document.querySelector(".cava-blur")).backdropFilter,
-  }));
+  await page.waitForTimeout(350);
+  const afterScrollProfile = await barProfile();
+  report.cavaDuringScroll = await page.evaluate(
+    ({ beforeTop, beforeSignature, afterSignature }) => {
+      const surface = document.querySelector(".cava-surface");
+      const stage = document.querySelector(".cava-stage");
+      return {
+        scrollMoved: document.querySelector(".lyrics-scroll").scrollTop > beforeTop,
+        enabled: surface?.dataset.cavaEnabled,
+        stageVisibility: stage ? getComputedStyle(stage).visibility : null,
+        surfaceSuspended: surface?.hasAttribute("data-cava-suspended"),
+        cavaStillAnimating: beforeSignature !== afterSignature,
+        surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
+        surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
+        lyricsZ: getComputedStyle(document.querySelector(".lyrics-scroll-shell")).zIndex,
+      };
+    },
+    {
+      beforeTop: beforeScrollTop,
+      beforeSignature: beforeScrollProfile.leftSignature,
+      afterSignature: afterScrollProfile.leftSignature,
+    },
+  );
 }
 
 await page.locator(".transport-skip").nth(1).click();

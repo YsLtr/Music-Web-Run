@@ -38,54 +38,8 @@ export function LyricsView({
 }: LyricsViewProps) {
   const [retryToken, setRetryToken] = useState(0);
   const [lyrics, setLyrics] = useState<LyricState>(() => initialLyricState(track));
-  const [manualScrolling, setManualScrolling] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pauseAutoScrollUntilRef = useRef(0);
-  const manualScrollRef = useRef(false);
-  const scrollIdleTimerRef = useRef(0);
-
-  const holdManualScroll = () => {
-    window.clearTimeout(scrollIdleTimerRef.current);
-    scrollIdleTimerRef.current = window.setTimeout(() => {
-      manualScrollRef.current = false;
-      setManualScrolling(false);
-    }, 160);
-  };
-
-  const beginManualScroll = () => {
-    pauseAutoScrollUntilRef.current = Date.now() + 4500;
-    if (!manualScrollRef.current) {
-      manualScrollRef.current = true;
-      setManualScrolling(true);
-    }
-    holdManualScroll();
-  };
-
-  const trackManualScroll = () => {
-    if (manualScrollRef.current) {
-      holdManualScroll();
-    }
-  };
-
-  const handleViewWheel = (event: WheelEvent) => {
-    const target = event.target as Element | null;
-    const scroller = scrollRef.current;
-    if (!target?.closest(".cava-surface") || !scroller) {
-      return;
-    }
-    beginManualScroll();
-    const multiplier =
-      event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? scroller.clientHeight
-          : 1;
-    scroller.scrollTop += event.deltaY * multiplier;
-  };
-
-  useEffect(() => {
-    return () => window.clearTimeout(scrollIdleTimerRef.current);
-  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -154,9 +108,8 @@ export function LyricsView({
 
   return (
     <section
-      className={`lyrics-view ${manualScrolling ? "is-manual-scrolling" : ""}`}
+      className="lyrics-view"
       aria-label={`${track.title} 的歌词`}
-      onWheel={handleViewWheel}
     >
       <div className="lyrics-ambient" style={{ backgroundImage: `url("${cover}")` }} aria-hidden="true" />
       <div className="lyrics-veil" aria-hidden="true" />
@@ -187,9 +140,12 @@ export function LyricsView({
         <div
           className={`lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
           ref={scrollRef}
-          onWheel={beginManualScroll}
-          onTouchMove={beginManualScroll}
-          onScroll={trackManualScroll}
+          onWheel={() => {
+            pauseAutoScrollUntilRef.current = Date.now() + 4500;
+          }}
+          onTouchMove={() => {
+            pauseAutoScrollUntilRef.current = Date.now() + 4500;
+          }}
         >
           <div className="lyrics-spacer" aria-hidden="true" />
           {visibleLyrics.loading ? (
@@ -254,14 +210,13 @@ export function LyricsView({
         accent={theme.accent}
         secondary={theme.secondary}
         enabled={cavaEnabled}
-        suspended={manualScrolling}
         onEnabledChange={onCavaChange}
       />
 
       {cavaEnabled ? (
         <div className="cava-hint" aria-hidden="true">
           <span className="cava-mark">CAVA</span>
-          <span>17° / 在波形右侧按住，向左下划过逐根熄灭</span>
+          <span>17° / 在波形显示区按住，向左下划过逐根息停</span>
         </div>
       ) : (
         <button
