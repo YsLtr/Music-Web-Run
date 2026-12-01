@@ -200,6 +200,16 @@
   }
 }
 
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell.is-portrait-mobile:not(.is-instrumental-stage) .vinyl-float {
+    display: none;
+  }
+
+  .app-shell.is-portrait-mobile.is-instrumental-stage .vinyl-float {
+    z-index: 13;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vinyl-record {
     animation: none;

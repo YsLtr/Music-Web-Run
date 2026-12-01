@@ -6,6 +6,7 @@ import { LyricsView } from "./components/LyricsView";
 import { TransportRail } from "./components/TransportRail";
 import { VinylPlayer } from "./components/VinylPlayer";
 import { useLibrary } from "./hooks/useLibrary";
+import { useMediaQuery } from "./hooks/useMediaQuery";
 import { usePlayer } from "./hooks/usePlayer";
 import { useTheme } from "./hooks/useTheme";
 import { coverURL } from "./lib/api";
@@ -27,6 +28,7 @@ export function App() {
   }, [playlist, tracks]);
   const player = usePlayer(tracks, appName, playlistIndices);
   const [view, setView] = useState<ViewMode>("library");
+  const portraitMobile = useMediaQuery("(max-width: 760px) and (orientation: portrait)");
   const theme = useTheme(player.currentTrack);
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
@@ -150,7 +152,7 @@ export function App() {
 
   return (
     <div
-      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""}`}
+      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""} ${portraitMobile ? "is-portrait-mobile" : ""}`}
       style={themeStyle}
     >
       <div
@@ -163,13 +165,21 @@ export function App() {
         analyser={player.analyser}
         playing={player.isPlaying}
         orbital={instrumentalStage}
+        compact={portraitMobile}
       />
-      <TransportRail player={player} tracks={tracks} />
+      <TransportRail
+        player={player}
+        tracks={tracks}
+        view={view}
+        compact={portraitMobile}
+        onToggleView={toggleView}
+      />
       {player.currentTrack ? (
         <VinylPlayer
           track={player.currentTrack}
           isPlaying={player.isPlaying}
           view={view}
+          compact={portraitMobile}
           onToggleView={toggleView}
         />
       ) : null}

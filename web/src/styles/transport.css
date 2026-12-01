@@ -133,6 +133,105 @@
   letter-spacing: 0.09em;
 }
 
+.rail-scrub,
+.rail-scrub-main {
+  display: contents;
+}
+
+.rail-vinyl {
+  display: none;
+}
+
+.rail-vinyl-record {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, #080a0c 0 2px, #111417 2.7px, #080a0c 3.5px, #0e1113 4.5px);
+  box-shadow:
+    0 7px 20px rgb(0 0 0 / 0.42),
+    inset 0 0 0 1px rgb(255 255 255 / 0.03),
+    inset 0 0 16px rgb(0 0 0 / 0.62);
+  animation: vinyl-spin 17s linear infinite;
+  animation-play-state: paused;
+}
+
+.rail-vinyl.is-playing .rail-vinyl-record {
+  animation-play-state: running;
+}
+
+.rail-vinyl.is-lyrics .rail-vinyl-record {
+  border-color: rgb(var(--accent-rgb) / 0.46);
+  box-shadow:
+    0 7px 20px rgb(0 0 0 / 0.42),
+    0 0 0 3px rgb(var(--accent-rgb) / 0.05),
+    0 0 20px rgb(var(--accent-rgb) / 0.16),
+    inset 0 0 16px rgb(0 0 0 / 0.6);
+}
+
+.rail-vinyl-cover {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.8;
+  filter: saturate(1.02) contrast(1.03) brightness(0.84);
+}
+
+.rail-vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      transparent 0 14%,
+      rgb(0 0 0 / 0.1) 22%,
+      rgb(0 0 0 / 0.34) 48%,
+      rgb(255 255 255 / 0.03) 65%,
+      rgb(0 0 0 / 0.38) 100%
+    ),
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      transparent 0 2px,
+      rgb(0 0 0 / 0.24) 2.3px,
+      transparent 2.9px
+    );
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.035);
+}
+
+.rail-vinyl-hole {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+  background: #080a0c;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.26);
+  transform: translate(-50%, -50%);
+}
+
+.rail-vinyl-record.is-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background:
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 3px, rgb(255 255 255 / 0.03) 4px, transparent 5px),
+    var(--bg-2);
+  animation: none;
+}
+
+.rail-vinyl:disabled {
+  opacity: 0.45;
+}
+
 .vertical-progress {
   position: relative;
   flex: 1 1 auto;
@@ -217,6 +316,64 @@
 .vertical-progress:focus-visible .progress-head {
   outline: 2px solid var(--secondary);
   outline-offset: 4px;
+}
+
+.vertical-progress.is-horizontal {
+  width: 100%;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  cursor: ew-resize;
+}
+
+.vertical-progress.is-horizontal .progress-spine {
+  top: 50%;
+  right: 0;
+  bottom: auto;
+  left: 0;
+  width: auto;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.vertical-progress.is-horizontal .progress-fill {
+  top: 50%;
+  bottom: auto;
+  left: 0;
+  min-width: 2px;
+  min-height: 0;
+  height: 3px;
+  border-radius: 3px;
+  transform: translateY(-50%);
+  transition: width 130ms linear;
+}
+
+.vertical-progress.is-horizontal .progress-head {
+  top: 50%;
+  right: -4px;
+  bottom: auto;
+  left: auto;
+  transform: translateY(-50%);
+}
+
+.vertical-progress.is-horizontal:not(.is-disabled):hover .progress-head {
+  transform: translateY(-50%) scale(1.25);
+}
+
+.vertical-progress.is-horizontal .progress-ticks {
+  inset: 0 3px;
+  flex-direction: row;
+  align-items: center;
+}
+
+.vertical-progress.is-horizontal .progress-ticks i,
+.vertical-progress.is-horizontal .progress-ticks i:nth-child(3n + 1) {
+  width: 1px;
+  height: 7px;
+}
+
+.vertical-progress.is-horizontal .progress-ticks i:nth-child(3n + 1) {
+  height: 12px;
 }
 
 .rail-now {
@@ -408,4 +565,104 @@
     margin-bottom: 10px;
   }
 
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell.is-portrait-mobile .transport-rail {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 14px calc(9px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    border-right: 0;
+    background:
+      radial-gradient(circle at 50% 130%, rgb(var(--accent-rgb) / 0.09), transparent 42%),
+      linear-gradient(180deg, rgb(17 20 22 / 0.94), rgb(10 12 14 / 0.98));
+    backdrop-filter: blur(18px);
+  }
+
+  .app-shell.is-portrait-mobile .transport-rail::after {
+    display: none;
+  }
+
+  .app-shell.is-portrait-mobile .rail-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    width: 100%;
+  }
+
+  .app-shell.is-portrait-mobile .transport-play {
+    width: 46px;
+    height: 46px;
+  }
+
+  .app-shell.is-portrait-mobile .transport-play svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .app-shell.is-portrait-mobile .transport-skip {
+    width: 32px;
+    height: 32px;
+  }
+
+  .app-shell.is-portrait-mobile .transport-skip svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .app-shell.is-portrait-mobile .rail-scrub {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .app-shell.is-portrait-mobile .rail-vinyl {
+    display: grid;
+    place-items: center;
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .app-shell.is-portrait-mobile .rail-scrub-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: 3px;
+  }
+
+  .app-shell.is-portrait-mobile .rail-clock {
+    display: flex;
+    width: 100%;
+    margin: 0;
+    font-size: 8px;
+    letter-spacing: 0.07em;
+  }
+
+  .app-shell.is-portrait-mobile .vertical-progress.is-horizontal {
+    height: 24px;
+  }
+
+  .app-shell.is-portrait-mobile .rail-now,
+  .app-shell.is-portrait-mobile .rail-index {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-vinyl-record {
+    animation: none;
+  }
 }

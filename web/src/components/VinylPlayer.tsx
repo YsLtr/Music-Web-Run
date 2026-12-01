@@ -6,10 +6,11 @@ interface VinylPlayerProps {
   track: Track | null;
   isPlaying: boolean;
   view: ViewMode;
+  compact: boolean;
   onToggleView: () => void;
 }
 
-export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlayerProps) {
+export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: VinylPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -27,9 +28,11 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       const progressBounds = progress.getBoundingClientRect();
       const railBounds = rail.getBoundingClientRect();
       const mainBounds = main.getBoundingClientRect();
-      const size = Math.min((progressBounds.height * 2) / 3, mainBounds.width * 0.56);
-      const revealRatio = Math.min(0.4, Math.max(0.18, mainBounds.width / 3000));
-      const visible = size * revealRatio;
+      const size = compact
+        ? Math.min(mainBounds.width * 0.58, mainBounds.height * 0.42, 320)
+        : Math.min((progressBounds.height * 2) / 3, mainBounds.width * 0.56);
+      const revealRatio = compact ? 1 : Math.min(0.4, Math.max(0.18, mainBounds.width / 3000));
+      const visible = compact ? 0 : size * revealRatio;
       app.style.setProperty("--vinyl-size", `${size}px`);
       app.style.setProperty("--vinyl-visible", `${visible}px`);
       app.style.setProperty("--vinyl-clearance", `${visible}px`);
@@ -62,7 +65,7 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
         app.style.removeProperty(property);
       }
     };
-  }, []);
+  }, [compact]);
 
   if (!track) {
     return null;

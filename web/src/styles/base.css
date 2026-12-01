@@ -290,6 +290,24 @@ button:disabled {
   }
 }
 
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .main-stage {
+    grid-column: 1;
+    grid-row: 1;
+    border-left: 0;
+  }
+
+  .transport-rail {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

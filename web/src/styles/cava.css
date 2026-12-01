@@ -102,3 +102,34 @@
     width: calc(var(--cava-orbit-inner) * 2 + var(--cava-ray-length) * 2 + 28px);
   }
 }
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell.is-portrait-mobile .cava-surface:not(.is-orbital) {
+    top: 0;
+    right: 0;
+    bottom: -4vh;
+    left: 0;
+    width: auto;
+    height: auto;
+    transform: none;
+    transform-origin: 50% 50%;
+  }
+
+  .app-shell.is-portrait-mobile .cava-surface:not(.is-orbital) .cava-bars {
+    top: -1.5%;
+    bottom: -1.5%;
+  }
+
+  .app-shell.is-portrait-mobile .cava-surface:not(.is-orbital) .cava-bar {
+    top: var(--cava-left);
+    right: 0;
+    bottom: auto;
+    left: auto;
+    width: clamp(84px, 32vw, 180px);
+    height: var(--cava-width);
+    min-width: 0;
+    border-radius: 999px 0 0 999px;
+    transform: scaleX(var(--cava-level, 0));
+    transform-origin: 100% 50%;
+  }
+}

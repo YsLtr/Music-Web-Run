@@ -1,14 +1,24 @@
 import { formatTime } from "../lib/format";
 import type { Player } from "../hooks/usePlayer";
-import type { Track } from "../types";
-import { NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "./Icons";
+import type { Track, ViewMode } from "../types";
+import { CoverArt } from "./CoverArt";
+import { MusicNoteIcon, NextIcon, PauseIcon, PlayIcon, PreviousIcon } from "./Icons";
 
 interface TransportRailProps {
   player: Player;
   tracks: Track[];
+  view: ViewMode;
+  compact: boolean;
+  onToggleView: () => void;
 }
 
-export function TransportRail({ player, tracks }: TransportRailProps) {
+export function TransportRail({
+  player,
+  tracks,
+  view,
+  compact,
+  onToggleView,
+}: TransportRailProps) {
   const { currentTrack, isPlaying, currentTime, duration, buffering } = player;
   const canUseTransport = tracks.length > 0;
   const canSkip = tracks.length > 1;
@@ -49,18 +59,43 @@ export function TransportRail({ player, tracks }: TransportRailProps) {
         </button>
       </div>
 
-      <div className="rail-clock" aria-hidden="true">
-        <span>{currentTrack ? formatTime(currentTime) : "0:00"}</span>
-        <span>{currentTrack && duration > 0 ? formatTime(duration) : "--:--"}</span>
-      </div>
+      <div className="rail-scrub">
+        <button
+          type="button"
+          className={`rail-vinyl ${isPlaying ? "is-playing" : ""} ${view === "lyrics" ? "is-lyrics" : ""}`}
+          onClick={onToggleView}
+          disabled={!currentTrack}
+          aria-label={view === "lyrics" ? "关闭歌词，返回唱片库" : "打开歌词视图"}
+          title={view === "lyrics" ? "返回唱片库" : "查看歌词"}
+        >
+          {currentTrack ? (
+            <span className="rail-vinyl-record">
+              <CoverArt track={currentTrack} size="thumb" className="rail-vinyl-cover" />
+              <span className="rail-vinyl-grooves" aria-hidden="true" />
+              <span className="rail-vinyl-hole" aria-hidden="true" />
+            </span>
+          ) : (
+            <span className="rail-vinyl-record is-empty" aria-hidden="true">
+              <MusicNoteIcon size={18} />
+            </span>
+          )}
+        </button>
 
-      <VerticalProgress
-        currentTime={currentTime}
-        duration={duration}
-        progress={progress}
-        enabled={Boolean(currentTrack && duration > 0)}
-        onSeek={player.seek}
-      />
+        <div className="rail-scrub-main">
+          <div className="rail-clock" aria-hidden="true">
+            <span>{currentTrack ? formatTime(currentTime) : "0:00"}</span>
+            <span>{currentTrack && duration > 0 ? formatTime(duration) : "--:--"}</span>
+          </div>
+          <RailProgress
+            currentTime={currentTime}
+            duration={duration}
+            progress={progress}
+            enabled={Boolean(currentTrack && duration > 0)}
+            horizontal={compact}
+            onSeek={player.seek}
+          />
+        </div>
+      </div>
 
       <div className="rail-now">
         {currentTrack ? (
@@ -84,34 +119,44 @@ export function TransportRail({ player, tracks }: TransportRailProps) {
   );
 }
 
-interface VerticalProgressProps {
+interface RailProgressProps {
   currentTime: number;
   duration: number;
   progress: number;
   enabled: boolean;
+  horizontal: boolean;
   onSeek: (seconds: number) => void;
 }
 
-function VerticalProgress({ currentTime, duration, progress, enabled, onSeek }: VerticalProgressProps) {
-  const seekAt = (element: HTMLElement, clientY: number) => {
+function RailProgress({
+  currentTime,
+  duration,
+  progress,
+  enabled,
+  horizontal,
+  onSeek,
+}: RailProgressProps) {
+  const seekAt = (element: HTMLElement, clientX: number, clientY: number) => {
     if (!enabled || duration <= 0) {
       return;
     }
     const bounds = element.getBoundingClientRect();
-    if (bounds.height <= 0) {
+    const extent = horizontal ? bounds.width : bounds.height;
+    if (extent <= 0) {
       return;
     }
-    const fraction = Math.min(Math.max((clientY - bounds.top) / bounds.height, 0), 1);
+    const offset = horizontal ? clientX - bounds.left : clientY - bounds.top;
+    const fraction = Math.min(Math.max(offset / extent, 0), 1);
     onSeek(fraction * duration);
   };
 
   return (
     <div
-      className={`vertical-progress ${enabled ? "" : "is-disabled"}`}
+      className={`vertical-progress ${horizontal ? "is-horizontal" : ""} ${enabled ? "" : "is-disabled"}`}
       role="slider"
       tabIndex={enabled ? 0 : -1}
       aria-label="播放进度"
-      aria-orientation="vertical"
+      aria-orientation={horizontal ? "horizontal" : "vertical"}
       aria-valuemin={0}
       aria-valuemax={Math.round(duration)}
       aria-valuenow={Math.round(currentTime)}
@@ -122,11 +167,11 @@ function VerticalProgress({ currentTime, duration, progress, enabled, onSeek }: 
           return;
         }
         event.currentTarget.setPointerCapture(event.pointerId);
-        seekAt(event.currentTarget, event.clientY);
+        seekAt(event.currentTarget, event.clientX, event.clientY);
       }}
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          seekAt(event.currentTarget, event.clientY);
+          seekAt(event.currentTarget, event.clientX, event.clientY);
         }
       }}
       onPointerUp={(event) => {
@@ -143,10 +188,10 @@ function VerticalProgress({ currentTime, duration, progress, enabled, onSeek }: 
         if (!enabled) {
           return;
         }
-        if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+        if (event.key === "ArrowRight" || (!horizontal && event.key === "ArrowDown")) {
           event.preventDefault();
           onSeek(currentTime + 5);
-        } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+        } else if (event.key === "ArrowLeft" || (!horizontal && event.key === "ArrowUp")) {
           event.preventDefault();
           onSeek(currentTime - 5);
         } else if (event.key === "Home") {
@@ -159,7 +204,11 @@ function VerticalProgress({ currentTime, duration, progress, enabled, onSeek }: 
       }}
     >
       <span className="progress-spine" aria-hidden="true" />
-      <span className="progress-fill" style={{ height: `${progress * 100}%` }} aria-hidden="true">
+      <span
+        className="progress-fill"
+        style={horizontal ? { width: `${progress * 100}%` } : { height: `${progress * 100}%` }}
+        aria-hidden="true"
+      >
         <span className="progress-head" />
       </span>
       <span className="progress-ticks" aria-hidden="true">

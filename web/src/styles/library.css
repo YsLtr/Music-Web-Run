@@ -915,6 +915,20 @@
 
 }
 
+@media (max-width: 760px) and (orientation: portrait) {
+  .app-shell.is-portrait-mobile .library-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .app-shell.is-portrait-mobile .library-heading-tools {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 @media (max-height: 760px) {
   .track-row,
   .skeleton-row {
