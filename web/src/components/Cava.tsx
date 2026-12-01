@@ -7,7 +7,7 @@ interface CavaProps {
   orbital: boolean;
 }
 
-const BAR_COUNT = 24;
+const BAR_COUNT = 32;
 const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 55;
