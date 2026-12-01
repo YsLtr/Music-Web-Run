@@ -1,5 +1,6 @@
-import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+import { chromium } from "playwright-core";
 
 const baseURL = process.env.ROXY_URL || "http://127.0.0.1:8090";
 const outputDir = process.env.ROXY_SHOTS || "/tmp/roxy-shots";
@@ -31,452 +32,452 @@ page.on("console", (message) => {
 });
 page.on("pageerror", (error) => consoleErrors.push(error.message));
 
-const report = {};
+const sum = (values) => values.reduce((total, value) => total + value, 0);
 
-await page.goto(baseURL, { waitUntil: "networkidle" });
-await page.locator(".track-row").first().waitFor();
-await page.screenshot({ path: `${outputDir}/01-library.png` });
-report.library = await page.evaluate(() => ({
-  rows: document.querySelectorAll(".track-row").length,
-  accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
-}));
-
-const lyricsTrackIndex = await page.evaluate(async () => {
-  const response = await fetch("/api/library");
-  const data = await response.json();
-  for (const [index, track] of data.tracks.entries()) {
-    if (!track.hasLyrics || track.title === "Era") {
-      continue;
-    }
-    const lyricsResponse = await fetch(`/api/tracks/${track.id}/lyrics`);
-    if (!lyricsResponse.ok) {
-      continue;
-    }
-    const lyrics = await lyricsResponse.json();
-    if (typeof lyrics.content === "string" && /\[\d{1,3}:\d{1,2}/.test(lyrics.content)) {
-      return index;
-    }
-  }
-  const fallback = data.tracks.findIndex((track) => track.hasLyrics);
-  return Math.max(fallback, 0);
-});
-await page.locator(".track-row").nth(lyricsTrackIndex).click();
-await page.waitForFunction(() => {
-  const audio = document.querySelector("audio");
-  return Boolean(audio && !audio.paused && audio.currentTime > 0.25);
-});
-await page.waitForTimeout(450);
-await page.screenshot({ path: `${outputDir}/02-library-playing.png` });
-report.playing = await page.evaluate(() => {
-  const record = document.querySelector(".vinyl-float")?.getBoundingClientRect();
-  const button = document.querySelector(".vinyl-button")?.getBoundingClientRect();
-  const progress = document.querySelector(".vertical-progress")?.getBoundingClientRect();
-  const list = document.querySelector(".track-list")?.getBoundingClientRect();
-  const audio = document.querySelector("audio");
-  return {
-    rail: document.querySelector(".rail-now")?.innerText,
-    audio: audio ? { paused: audio.paused, time: audio.currentTime, duration: audio.duration } : null,
-    record: record?.toJSON(),
-    button: button?.toJSON(),
-    progress: progress?.toJSON(),
-    list: list?.toJSON(),
-    listPadding: document.querySelector(".track-list")
-      ? getComputedStyle(document.querySelector(".track-list")).paddingLeft
-      : null,
-    accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
-  };
-});
-
-const recordButton = page.locator(".vinyl-button");
-const buttonBox = await recordButton.boundingBox();
-const railEdge = await page.evaluate(() =>
-  document.querySelector(".transport-rail")?.getBoundingClientRect().right || 0,
-);
-if (buttonBox) {
-  await page.mouse.move(railEdge + 20, buttonBox.y + buttonBox.height / 2);
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: `${outputDir}/03-library-hover.png` });
-  report.hover = await page.evaluate(() => ({
-    appClass: document.querySelector(".app-shell")?.className,
-    button: document.querySelector(".vinyl-button")?.getBoundingClientRect().toJSON(),
-    listPadding: getComputedStyle(document.querySelector(".track-list")).paddingLeft,
-  }));
-  await page.mouse.click(railEdge + 20, buttonBox.y + buttonBox.height / 2);
-}
-
-await page.locator(".lyrics-view").waitFor();
-await page.waitForTimeout(900);
-await page.screenshot({ path: `${outputDir}/04-lyrics.png` });
-report.lyrics = await page.evaluate(() => {
-  const bars = [...document.querySelectorAll(".cava-bar")];
-  const barRects = bars.map((bar) => bar.getBoundingClientRect());
-  const surface = document.querySelector(".cava-surface");
-  const blur = document.querySelector(".cava-blur");
-  const scrollShell = document.querySelector(".lyrics-scroll-shell");
-  const origin = document.querySelector(".cava-origin");
-  return {
-    title: document.querySelector(".lyrics-meta h1")?.innerText,
-    lyricCount: document.querySelectorAll(".lyric-line").length,
-    cavaBarCount: bars.length,
-    cavaBarTransforms: bars.slice(0, 3).map((bar) => bar.style.transform),
-    barRoots: {
-      min: Math.min(...barRects.map((rect) => rect.bottom)),
-      max: Math.max(...barRects.map((rect) => rect.bottom)),
-    },
-    visibleBars: barRects.filter(
-      (rect) => rect.height > 1 && rect.top < window.innerHeight && rect.bottom > 0,
-    ).length,
-    cavaBackdrop: blur ? getComputedStyle(blur).backdropFilter : null,
-    cavaAngle: surface ? getComputedStyle(surface).transform : null,
-    surfaceClass: surface?.className,
-    surfaceRect: surface?.getBoundingClientRect().toJSON(),
-    surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
-    surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
-    cavaOriginY: origin?.getBoundingClientRect().top,
-    viewportHeight: window.innerHeight,
-    topFadeLayers: document.querySelectorAll(".lyrics-scroll-fade.is-top").length,
-    lyricsZ: scrollShell ? getComputedStyle(scrollShell).zIndex : null,
-    scrollMask: document.querySelector(".lyrics-scroll")
-      ? getComputedStyle(document.querySelector(".lyrics-scroll")).maskImage
-      : null,
-    vinylText: document.querySelector(".vinyl-button")?.innerText || "",
-    vinylEdgeLabels: document.querySelectorAll(".vinyl-edge-label").length,
-    lyricUserSelect: document.querySelector(".lyric-line")
-      ? getComputedStyle(document.querySelector(".lyric-line")).userSelect
-      : null,
-  };
-});
-
-const firstLyric = await page.locator(".lyric-line").first().boundingBox();
-if (firstLyric) {
-  await page.mouse.move(firstLyric.x + 80, firstLyric.y + firstLyric.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(firstLyric.x + 250, firstLyric.y + firstLyric.height / 2, { steps: 6 });
-  await page.mouse.up();
-  report.selection = await page.evaluate(() => window.getSelection()?.toString() || "");
-}
-
-await page.evaluate(() => {
-  const lines = [...document.querySelectorAll(".lyric-line")];
-  lines[Math.min(24, lines.length - 1)]?.click();
-});
-await page.waitForTimeout(1100);
-report.alignment = await page.evaluate(() => {
-  const line = document.querySelector(".lyric-line.is-active")?.getBoundingClientRect();
-  const vinyl = document.querySelector(".vinyl-float")?.getBoundingClientRect();
-  if (!line || !vinyl) {
-    return null;
-  }
-  const lineCenter = line.top + line.height / 2;
-  const vinylCenter = vinyl.top + vinyl.height / 2;
-  return { lineCenter, vinylCenter, delta: lineCenter - vinylCenter };
-});
-
-await page.waitForFunction(
-  () =>
-    [...document.querySelectorAll(".cava-bar")].some((bar) => {
-      const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
-      const rect = bar.getBoundingClientRect();
-      return (
-        match &&
-        Number(match[1]) > 0.08 &&
-        rect.height > 4 &&
-        rect.top < window.innerHeight &&
-        rect.bottom > 0
-      );
-    }),
-  { timeout: 12000 },
-);
-
-const cavaPoints = await page.evaluate(() => {
-  const surface = document.querySelector(".cava-surface");
-  const origin = document.querySelector(".cava-origin");
-  const lyrics = document.querySelector(".lyrics-view");
-  if (!surface || !origin || !lyrics) {
-    return null;
-  }
-  const bounds = surface.getBoundingClientRect();
-  const clip = lyrics.getBoundingClientRect();
-  const originRect = origin.getBoundingClientRect();
-  const matrix = new DOMMatrixReadOnly(getComputedStyle(surface).transform);
-  const width = surface.clientWidth;
-  const height = surface.clientHeight;
-  const left = Math.max(bounds.left, clip.left, 0);
-  const right = Math.min(bounds.right, clip.right, window.innerWidth);
-  const rightBar = [...document.querySelectorAll(".cava-bar")]
-    .map((bar) => {
-      const rect = bar.getBoundingClientRect();
-      const barLeft = Math.max(rect.left, clip.left + 2);
-      const barRight = Math.min(rect.right, clip.right - 2);
-      const barTop = Math.max(rect.top, clip.top + 2);
-      const barBottom = Math.min(rect.bottom, clip.bottom - 2);
-      if (barRight <= barLeft || barBottom <= barTop) {
-        return null;
-      }
-      const x = (barLeft + barRight) / 2;
-      return {
-        x,
-        y: (barTop + barBottom) / 2,
-        position: (x - left) / Math.max(right - left, 1),
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => b.position - a.position)[0];
-  const points = [];
-  for (let localY = -height * 0.86; localY <= -height * 0.12; localY += height * 0.02) {
-    for (let localX = -width * 0.48; localX <= width * 0.48; localX += width * 0.01) {
-      const screen = matrix.transformPoint(new DOMPoint(localX, localY));
-      const x = originRect.left + screen.x;
-      const y = originRect.top + screen.y;
-      if (x > clip.left + 2 && x < clip.right - 2 && y > clip.top + 2 && y < clip.bottom - 2) {
-        points.push({ x, y, position: (x - left) / Math.max(right - left, 1) });
-      }
-    }
-  }
-  const leftPoint = points
-    .filter((point) => point.position < 0.07)
-    .sort((a, b) => b.y - a.y)[0];
-  return rightBar && leftPoint ? { left: leftPoint, right: rightBar } : null;
-});
-
-const barProfile = () =>
-  page.evaluate(() => {
-    const levels = [...document.querySelectorAll(".cava-bar")].map((bar) => {
+const barLevels = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".cava-bar")].map((bar) => {
       const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
       return match ? Number(match[1]) : 0;
-    });
-    const left = levels.slice(0, Math.floor(levels.length * 0.3));
-    const right = levels.slice(Math.ceil(levels.length * 0.7));
-    const sum = (values) => values.reduce((total, value) => total + value, 0);
-    return {
-      left: sum(left),
-      right: sum(right),
-      leftSignature: left.join(","),
-      rightSignature: right.join(","),
-    };
-  });
-
-if (cavaPoints) {
-  const { left, right } = cavaPoints;
-  const middle = {
-    x: (left.x + right.x) / 2,
-    y: (left.y + right.y) / 2,
-  };
-  const beforeProfile = await barProfile();
-  const beforeBounds = await page.evaluate(() =>
-    document.querySelector(".cava-surface")?.getBoundingClientRect().toJSON(),
+    }),
   );
-  await page.mouse.move(right.x, right.y);
-  await page.mouse.down();
-  for (let step = 1; step <= 18; step += 1) {
-    await page.mouse.move(
-      right.x + ((middle.x - right.x) * step) / 18,
-      right.y + ((middle.y - right.y) * step) / 18,
-    );
-    await page.waitForTimeout(12);
-  }
-  await page.waitForTimeout(80);
-  const duringProfileA = await barProfile();
-  await page.waitForTimeout(300);
-  const duringProfileB = await barProfile();
-  report.cavaDrag = await page.evaluate(() => {
-    const surface = document.querySelector(".cava-surface");
+
+const barSignature = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".cava-bar")]
+      .map((bar) => bar.style.transform)
+      .join("|"),
+  );
+
+const headerSnapshot = (selector) =>
+  page.evaluate((headerSelector) => {
+    const header = document.querySelector(headerSelector);
+    const title = header?.querySelector("h1");
+    if (!header || !title) {
+      return null;
+    }
+    const headerRect = header.getBoundingClientRect();
+    const titleRect = title.getBoundingClientRect();
     return {
-      wipe: surface?.dataset.cavaWipe || null,
-      direction: surface?.dataset.cavaDirection || null,
-      surfaceTransform: surface ? getComputedStyle(surface).transform : null,
-      surfaceBounds: surface?.getBoundingClientRect().toJSON(),
-      selection: window.getSelection()?.toString() || "",
+      title: title.innerText,
+      fontFamily: getComputedStyle(title).fontFamily,
+      fontSize: getComputedStyle(title).fontSize,
+      fontWeight: getComputedStyle(title).fontWeight,
+      letterSpacing: getComputedStyle(title).letterSpacing,
+      headerHeight: headerRect.height,
+      titleTop: titleRect.top,
+      titleLeft: titleRect.left,
+    };
+  }, selector);
+
+const report = {};
+
+try {
+  await page.goto(baseURL, { waitUntil: "networkidle" });
+  await page.locator(".track-row").first().waitFor();
+  await page.screenshot({ path: `${outputDir}/01-library.png` });
+
+  report.library = await page.evaluate(() => {
+    const atmosphere = document.querySelector(".app-atmosphere");
+    const cava = document.querySelector(".cava-surface");
+    const rows = document.querySelectorAll(".track-row");
+    return {
+      rowCount: rows.length,
+      accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
+      cavaCount: document.querySelectorAll(".cava-bar").length,
+      cavaParent: cava?.parentElement?.className,
+      cavaPointerEvents: cava ? getComputedStyle(cava).pointerEvents : null,
+      cavaHints: document.querySelectorAll(".cava-hint, .cava-return-hint, .cava-mark").length,
+      cavaMasks: document.querySelectorAll(".cava-blur, .cava-glow, .cava-reflection").length,
+      atmosphereOpacity: atmosphere ? getComputedStyle(atmosphere).opacity : null,
+      atmosphereBackground: atmosphere ? getComputedStyle(atmosphere).backgroundImage : null,
+      globalLayers: {
+        atmosphere: Boolean(document.querySelector(".app-atmosphere")),
+        veil: Boolean(document.querySelector(".app-veil")),
+        grid: Boolean(document.querySelector(".app-grid")),
+      },
+      canvasCount: document.querySelectorAll("canvas").length,
     };
   });
-  report.cavaDrag.beforeBounds = beforeBounds;
-  report.cavaDrag.leftScaleBefore = beforeProfile.left;
-  report.cavaDrag.rightScaleBefore = beforeProfile.right;
-  report.cavaDrag.leftScaleDuring = duringProfileA.left;
-  report.cavaDrag.rightScaleDuring = duringProfileA.right;
-  report.cavaDrag.leftStillAnimating =
-    duringProfileA.leftSignature !== duringProfileB.leftSignature;
-  report.cavaDrag.rightStillAnimating =
-    duringProfileA.rightSignature !== duringProfileB.rightSignature;
-  await page.screenshot({ path: `${outputDir}/05-cava-drag.png` });
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-  report.afterPartialSwipe = await page.evaluate(() => ({
-    cava: localStorage.getItem("roxy:cava-enabled"),
-    wipe: document.querySelector(".cava-surface")?.dataset.cavaWipe || null,
-  }));
+  report.libraryHeader = await headerSnapshot(".library-heading");
 
+  assert.ok(report.library.rowCount > 0, "曲库列表应有歌曲");
+  assert.equal(report.library.cavaCount, 24, "CAVA 应保持 24 个轻量柱条");
+  assert.match(report.library.cavaParent, /app-shell/, "CAVA 应挂载在全局应用层");
+  assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
+  assert.equal(report.library.cavaHints, 0, "不应保留 CAVA 标记或说明");
+  assert.equal(report.library.cavaMasks, 0, "不应保留 CAVA 模糊遮罩");
+  assert.equal(report.library.canvasCount, 0, "CAVA 不应创建 Canvas");
+  assert.equal(report.library.atmosphereOpacity, "0", "未播放时背景应保持默认灰色");
+  assert.equal(report.library.atmosphereBackground, "none", "未播放时不应请求封面背景");
+  assert.ok(report.libraryHeader, "音乐列表应复用页面头部布局");
+
+  const targets = await page.evaluate(async () => {
+    const response = await fetch("/api/library");
+    const data = await response.json();
+    let syncedLyrics = -1;
+    let withoutLyrics = -1;
+    for (const [index, track] of data.tracks.entries()) {
+      if (!track.hasLyrics && withoutLyrics < 0) {
+        withoutLyrics = index;
+      }
+      if (!track.hasLyrics || syncedLyrics >= 0) {
+        continue;
+      }
+      const lyricsResponse = await fetch(`/api/tracks/${track.id}/lyrics`);
+      if (!lyricsResponse.ok) {
+        continue;
+      }
+      const lyrics = await lyricsResponse.json();
+      const timestamps =
+        typeof lyrics.content === "string"
+          ? lyrics.content.match(/\[\d{1,3}:\d{1,2}(?:\.\d+)?\]/g)
+          : null;
+      if (timestamps && timestamps.length >= 20) {
+        syncedLyrics = index;
+      }
+    }
+    return { syncedLyrics, withoutLyrics, count: data.tracks.length };
+  });
+  assert.ok(targets.syncedLyrics >= 0, "测试曲库需要一首带同步歌词的歌曲");
+  assert.ok(targets.withoutLyrics >= 0, "测试曲库需要一首无歌词歌曲");
+
+  await page.locator(".track-row").nth(targets.syncedLyrics).click();
+  await page.waitForFunction(
+    () => {
+      const audio = document.querySelector("audio");
+      return Boolean(audio && !audio.paused && audio.currentTime > 0.35);
+    },
+    null,
+    { timeout: 15000 },
+  );
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll(".cava-bar")].some((bar) => {
-        const rect = bar.getBoundingClientRect();
-        return (
-          rect.height > 4 &&
-          rect.top < window.innerHeight &&
-          rect.bottom > 0
-        );
+        const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+        return match && Number(match[1]) > 0.08;
       }),
+    null,
     { timeout: 12000 },
   );
-  const closeStart = await page.evaluate(() => {
-    const bars = [...document.querySelectorAll(".cava-bar")];
-    const clip = document.querySelector(".lyrics-view").getBoundingClientRect();
-    return (
-      bars
-        .map((bar) => {
-          const rect = bar.getBoundingClientRect();
-          const left = Math.max(rect.left, clip.left + 2);
-          const right = Math.min(rect.right, clip.right - 2);
-          const top = Math.max(rect.top, clip.top + 2);
-          const bottom = Math.min(rect.bottom, clip.bottom - 2);
-          if (right <= left || bottom <= top) {
-            return null;
-          }
-          return { x: (left + right) / 2, y: (top + bottom) / 2 };
-        })
-        .filter(Boolean)
-        .sort((a, b) => b.x - a.x)[0] ?? null
-    );
-  });
-  if (closeStart) {
-    const closeEnd = {
-      x: 200,
-      y: Math.min(900, closeStart.y + 160),
-    };
-    await page.mouse.move(closeStart.x, closeStart.y);
-    await page.mouse.down();
-    for (let step = 1; step <= 24; step += 1) {
-      await page.mouse.move(
-        closeStart.x + ((closeEnd.x - closeStart.x) * step) / 24,
-        closeStart.y + ((closeEnd.y - closeStart.y) * step) / 24,
-      );
-      await page.waitForTimeout(10);
-    }
-    await page.mouse.up();
-    await page.waitForTimeout(500);
-  }
-}
-
-report.afterSwipeClose = await page.evaluate(() => ({
-  cava: localStorage.getItem("roxy:cava-enabled"),
-  surfaceClass: document.querySelector(".cava-surface")?.className,
-  hint: document.querySelector(".cava-return-hint")?.innerText,
-}));
-await page.screenshot({ path: `${outputDir}/06-cava-off.png` });
-
-if (cavaPoints) {
-  const { left } = cavaPoints;
-  const openEnd = {
-    x: 1840,
-    y: Math.max(120, left.y - 160),
-  };
-  await page.mouse.move(left.x, left.y);
-  await page.mouse.down();
-  for (let step = 1; step <= 24; step += 1) {
-    await page.mouse.move(
-      left.x + ((openEnd.x - left.x) * step) / 24,
-      left.y + ((openEnd.y - left.y) * step) / 24,
-    );
-    await page.waitForTimeout(10);
-  }
-  await page.mouse.up();
   await page.waitForTimeout(500);
-}
+  await page.screenshot({ path: `${outputDir}/02-library-playing.png` });
 
-report.afterSwipeOpen = await page.evaluate(() => ({
-  cava: localStorage.getItem("roxy:cava-enabled"),
-  surfaceClass: document.querySelector(".cava-surface")?.className,
-}));
+  const signatureBefore = await barSignature();
+  await page.waitForTimeout(280);
+  const signatureAfter = await barSignature();
 
-await page.mouse.move(1500, 150);
-await page.mouse.down();
-await page.mouse.move(300, 780, { steps: 16 });
-report.cavaOutsideGesture = await page.evaluate(() => ({
-  wipe: document.querySelector(".cava-surface")?.dataset.cavaWipe || null,
-  cava: localStorage.getItem("roxy:cava-enabled"),
-  selection: window.getSelection()?.toString() || "",
-}));
-await page.mouse.up();
+  report.libraryPlaying = await page.evaluate(() => {
+    const atmosphere = document.querySelector(".app-atmosphere");
+    const bars = [...document.querySelectorAll(".cava-bar")];
+    const rects = bars.map((bar) => bar.getBoundingClientRect());
+    const atmosphereRect = atmosphere?.getBoundingClientRect();
+    const cava = document.querySelector(".cava-surface");
+    const list = document.querySelector(".track-list")?.getBoundingClientRect();
+    const scroll = document.querySelector(".library-scroll")?.getBoundingClientRect();
+    return {
+      audio: (() => {
+        const audio = document.querySelector("audio");
+        return audio ? { paused: audio.paused, time: audio.currentTime } : null;
+      })(),
+      atmosphereOpacity: atmosphere ? getComputedStyle(atmosphere).opacity : null,
+      atmosphereBackground: atmosphere ? getComputedStyle(atmosphere).backgroundImage : null,
+      atmosphereCoversViewport: Boolean(
+        atmosphereRect &&
+          atmosphereRect.left <= 0 &&
+          atmosphereRect.top <= 0 &&
+          atmosphereRect.right >= innerWidth &&
+          atmosphereRect.bottom >= innerHeight,
+      ),
+      barRootMin: Math.min(...rects.map((rect) => rect.bottom)),
+      barRootMax: Math.max(...rects.map((rect) => rect.bottom)),
+      viewportHeight: innerHeight,
+      cavaStageOpacity: getComputedStyle(document.querySelector(".cava-stage")).opacity,
+      cavaBarOpacity: bars[0] ? getComputedStyle(bars[0]).opacity : null,
+      cavaPlaying: cava?.dataset.cavaPlaying,
+      list: list?.toJSON(),
+      scroll: scroll?.toJSON(),
+    };
+  });
 
-if (cavaPoints) {
+  assert.equal(report.libraryPlaying.audio?.paused, false, "选中歌曲后应开始播放");
+  assert.ok(Number(report.libraryPlaying.atmosphereOpacity) > 0.5, "全局封面背景应淡入");
+  assert.match(report.libraryPlaying.atmosphereBackground, /cover/, "全局背景应使用当前封面");
+  assert.ok(report.libraryPlaying.atmosphereCoversViewport, "模糊背景应覆盖整个应用视口");
+  assert.ok(report.libraryPlaying.barRootMin > report.libraryPlaying.viewportHeight, "CAVA 根部应位于视口外");
+  assert.equal(report.libraryPlaying.cavaPlaying, "true", "播放时 CAVA 应处于活动状态");
+  assert.ok(
+    Number(report.libraryPlaying.cavaStageOpacity) * Number(report.libraryPlaying.cavaBarOpacity) < 0.55,
+    "CAVA 应提高透明度",
+  );
+  assert.notEqual(signatureBefore, signatureAfter, "播放时 CAVA 应随实际声音变化");
+
+  await page.locator(".view-switch").click();
+  await page.locator(".lyrics-view").waitFor();
+  await page.waitForTimeout(850);
+  await page.screenshot({ path: `${outputDir}/03-lyrics.png` });
+
+  report.lyricsHeader = await headerSnapshot(".lyrics-meta");
+  report.lyrics = await page.evaluate(() => {
+    const atmosphere = document.querySelector(".app-atmosphere");
+    const surface = document.querySelector(".cava-surface");
+    const stage = document.querySelector(".cava-stage");
+    const bars = [...document.querySelectorAll(".cava-bar")];
+    const rects = bars.map((bar) => bar.getBoundingClientRect());
+    const scrollShell = document.querySelector(".lyrics-scroll-shell");
+    return {
+      title: document.querySelector(".lyrics-meta h1")?.innerText,
+      lyricCount: document.querySelectorAll(".lyric-line").length,
+      cavaCount: bars.length,
+      cavaParent: surface?.parentElement?.className,
+      cavaStageVisibility: stage ? getComputedStyle(stage).visibility : null,
+      cavaBarRootMin: Math.min(...rects.map((rect) => rect.bottom)),
+      cavaBarRootMax: Math.max(...rects.map((rect) => rect.bottom)),
+      atmosphereOpacity: atmosphere ? getComputedStyle(atmosphere).opacity : null,
+      atmosphereBackground: atmosphere ? getComputedStyle(atmosphere).backgroundImage : null,
+      cavaHints: document.querySelectorAll(".cava-hint, .cava-return-hint, .cava-mark").length,
+      cavaMasks: document.querySelectorAll(".cava-blur, .cava-glow, .cava-reflection").length,
+      topFadeLayers: document.querySelectorAll(".lyrics-scroll-fade.is-top").length,
+      lyricsZ: scrollShell ? getComputedStyle(scrollShell).zIndex : null,
+      cavaZ: surface ? getComputedStyle(surface).zIndex : null,
+      surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
+      canvasCount: document.querySelectorAll("canvas").length,
+      vinylLabels: document.querySelector(".vinyl-button")?.innerText || "",
+      lyricUserSelect: document.querySelector(".lyric-line")
+        ? getComputedStyle(document.querySelector(".lyric-line")).userSelect
+        : null,
+    };
+  });
+
+  assert.ok(report.lyricsHeader, "歌词页应使用共享页面头部");
+  assert.equal(report.libraryHeader.fontSize, report.lyricsHeader.fontSize, "列表与歌词标题字号应一致");
+  assert.equal(report.libraryHeader.fontWeight, report.lyricsHeader.fontWeight, "列表与歌词标题字重应一致");
+  assert.equal(report.libraryHeader.letterSpacing, report.lyricsHeader.letterSpacing, "列表与歌词标题字距应一致");
+  assert.ok(
+    Math.abs(report.libraryHeader.headerHeight - report.lyricsHeader.headerHeight) < 12,
+    "切换列表与歌词时头部高度不应明显跳变",
+  );
+  assert.ok(
+    Math.abs(report.libraryHeader.titleTop - report.lyricsHeader.titleTop) < 3,
+    "切换列表与歌词时标题位置不应明显跳变",
+  );
+  assert.ok(report.lyrics.lyricCount > 0, "同步歌词应逐行显示");
+  assert.equal(report.lyrics.cavaCount, 24, "歌词页应继续使用同一组 CAVA 柱条");
+  assert.match(report.lyrics.cavaParent, /app-shell/, "歌词页的 CAVA 仍应位于全局层");
+  assert.equal(report.lyrics.cavaStageVisibility, "visible", "CAVA 不应通过开关隐藏");
+  assert.ok(report.lyrics.cavaBarRootMin > 917, "歌词页 CAVA 根部应在屏幕外");
+  assert.ok(Number(report.lyrics.atmosphereOpacity) > 0.5, "歌词页应保留全局模糊背景");
+  assert.match(report.lyrics.atmosphereBackground, /cover/, "歌词页背景应继续跟随封面");
+  assert.equal(report.lyrics.cavaHints, 0, "歌词页不应显示 CAVA 标记和说明");
+  assert.equal(report.lyrics.cavaMasks, 0, "歌词页不应显示 CAVA 模糊遮罩");
+  assert.equal(report.lyrics.canvasCount, 0, "歌词页不应出现 Canvas");
+  assert.equal(report.lyrics.vinylLabels, "", "唱片上不应保留额外文字");
+  assert.equal(report.lyrics.lyricUserSelect, "none", "歌词文字不可选中");
+  assert.equal(report.lyrics.topFadeLayers, 0, "歌词头部与滚动区之间不应保留阴影层");
+  assert.ok(Number(report.lyrics.lyricsZ) > Number(report.lyrics.cavaZ), "CAVA 应位于歌词后方");
+
+  const lyricCount = await page.locator(".lyric-line").count();
+  await page.locator(".lyric-line").nth(Math.min(24, lyricCount - 1)).click();
+  await page.waitForTimeout(1100);
+  report.alignment = await page.evaluate(() => {
+    const line = document.querySelector(".lyric-line.is-active")?.getBoundingClientRect();
+    const vinyl = document.querySelector(".vinyl-float")?.getBoundingClientRect();
+    if (!line || !vinyl) {
+      return null;
+    }
+    const lineCenter = line.top + line.height / 2;
+    const vinylCenter = vinyl.top + vinyl.height / 2;
+    return { lineCenter, vinylCenter, delta: lineCenter - vinylCenter };
+  });
+  assert.ok(report.alignment, "应存在当前歌词行和唱片");
+  assert.ok(Math.abs(report.alignment.delta) < 3, "当前歌词行应与唱片中心对齐");
+
+  const activeLyric = await page.locator(".lyric-line.is-active").boundingBox();
+  if (activeLyric) {
+    await page.mouse.move(activeLyric.x + 80, activeLyric.y + activeLyric.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(activeLyric.x + 420, activeLyric.y + activeLyric.height / 2, {
+      steps: 12,
+    });
+    await page.mouse.up();
+  }
+  report.selection = await page.evaluate(() => window.getSelection()?.toString() || "");
+  assert.equal(report.selection, "", "在 CAVA/歌词区域拖动不应选中歌词");
+
+  const surfaceBeforeGesture = await page.evaluate(() => {
+    const surface = document.querySelector(".cava-surface");
+    return {
+      className: surface?.className,
+      wipe: surface?.dataset.cavaWipe || null,
+      enabled: surface?.dataset.cavaEnabled || null,
+    };
+  });
+  await page.mouse.move(1500, 180);
+  await page.mouse.down();
+  await page.mouse.move(280, 790, { steps: 20 });
+  await page.mouse.up();
+  await page.waitForTimeout(180);
+  report.afterRemovedGesture = await page.evaluate((before) => {
+    const surface = document.querySelector(".cava-surface");
+    return {
+      sameClassName: surface?.className === before.className,
+      wipe: surface?.dataset.cavaWipe || null,
+      enabled: surface?.dataset.cavaEnabled || null,
+      hints: document.querySelectorAll(".cava-hint, .cava-return-hint").length,
+      selection: window.getSelection()?.toString() || "",
+    };
+  }, surfaceBeforeGesture);
+  assert.equal(report.afterRemovedGesture.sameClassName, true, "划动不应改变 CAVA 显示状态");
+  assert.equal(report.afterRemovedGesture.wipe, null, "划动不应再产生 CAVA 擦除进度");
+  assert.equal(report.afterRemovedGesture.enabled, null, "CAVA 不应保留可关闭状态");
+  assert.equal(report.afterRemovedGesture.hints, 0, "划动后不应出现 CAVA 提示");
+  assert.equal(report.afterRemovedGesture.selection, "", "全局划动不应选中歌词");
+
   await page.evaluate(() => {
     const style = document.createElement("style");
     style.textContent = ".lyrics-spacer.is-tail{height:1200px!important}";
     document.head.appendChild(style);
   });
-  await page.waitForTimeout(100);
-  const beforeScrollProfile = await barProfile();
-  const beforeScrollTop = await page.locator(".lyrics-scroll").evaluate((element) => element.scrollTop);
-  await page.mouse.move(cavaPoints.right.x, cavaPoints.right.y);
-  await page.mouse.wheel(0, 320);
-  await page.waitForTimeout(60);
-  const duringScrollHover = await page.evaluate(() => ({
+  const scrollCenter = await page.locator(".lyrics-scroll").boundingBox();
+  const scrollSignatureBefore = await barSignature();
+  if (scrollCenter) {
+    await page.mouse.move(scrollCenter.x + scrollCenter.width / 2, scrollCenter.y + 260);
+    await page.mouse.wheel(0, 340);
+  }
+  await page.waitForTimeout(40);
+  report.scrollHoverDuring = await page.evaluate(() => ({
     viewClass: document.querySelector(".lyrics-view")?.className,
     lyricPointerEvents: getComputedStyle(document.querySelector(".lyric-lines")).pointerEvents,
+    cavaSuspended: document.querySelector(".cava-surface")?.hasAttribute("data-cava-suspended"),
   }));
   await page.waitForFunction(
     () => !document.querySelector(".lyrics-view")?.classList.contains("is-scrolling"),
-    { timeout: 2000 },
+    null,
+    { timeout: 2500 },
   );
-  const afterScrollProfile = await barProfile();
-  const afterScrollHover = await page.evaluate(() => ({
+  const scrollSignatureAfter = await barSignature();
+  report.scrollHoverAfter = await page.evaluate(() => ({
     viewClass: document.querySelector(".lyrics-view")?.className,
     lyricPointerEvents: getComputedStyle(document.querySelector(".lyric-lines")).pointerEvents,
   }));
-  report.cavaDuringScroll = await page.evaluate(
-    ({ beforeTop, beforeSignature, afterSignature, duringHover, afterHover }) => {
-      const surface = document.querySelector(".cava-surface");
-      const stage = document.querySelector(".cava-stage");
-      return {
-        scrollMoved: document.querySelector(".lyrics-scroll").scrollTop > beforeTop,
-        enabled: surface?.dataset.cavaEnabled,
-        stageVisibility: stage ? getComputedStyle(stage).visibility : null,
-        surfaceSuspended: surface?.hasAttribute("data-cava-suspended"),
-        cavaStillAnimating: beforeSignature !== afterSignature,
-        surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
-        surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
-        lyricsZ: getComputedStyle(document.querySelector(".lyrics-scroll-shell")).zIndex,
-        duringHover,
-        afterHover,
-      };
-    },
-    {
-      beforeTop: beforeScrollTop,
-      beforeSignature: beforeScrollProfile.leftSignature,
-      afterSignature: afterScrollProfile.leftSignature,
-      duringHover: duringScrollHover,
-      afterHover: afterScrollHover,
-    },
+  assert.match(report.scrollHoverDuring.viewClass, /is-scrolling/, "滚动时应进入滚动状态");
+  assert.equal(report.scrollHoverDuring.lyricPointerEvents, "none", "滚动期间应暂停歌词悬浮命中");
+  assert.equal(report.scrollHoverDuring.cavaSuspended, false, "滚动不应暂停 CAVA");
+  assert.notEqual(scrollSignatureBefore, scrollSignatureAfter, "滚动期间 CAVA 应继续跳动");
+  assert.doesNotMatch(report.scrollHoverAfter.viewClass, /is-scrolling/, "停止滚动后应退出滚动状态");
+  assert.equal(report.scrollHoverAfter.lyricPointerEvents, "auto", "停止滚动后应恢复歌词悬浮");
+
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".cava-bar")].some((bar) => {
+        const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+        return match && Number(match[1]) > 0.08;
+      }),
+    null,
+    { timeout: 12000 },
   );
+  await page.locator(".transport-play").click();
+  await page.waitForFunction(
+    () => document.querySelector(".cava-surface")?.dataset.cavaPlaying === "false",
+    null,
+    { timeout: 2000 },
+  );
+  const levelsAtPause = await barLevels();
+  const pausedState = await page.evaluate(() => ({
+    playing: document.querySelector(".cava-surface")?.dataset.cavaPlaying,
+    stageVisibility: getComputedStyle(document.querySelector(".cava-stage")).visibility,
+  }));
+  await page.waitForTimeout(80);
+  const levelsAfter80 = await barLevels();
+  await page.waitForTimeout(260);
+  const levelsAfter260 = await barLevels();
+  await page.waitForTimeout(1900);
+  const levelsAfter2160 = await barLevels();
+  const zeroStartedAt = Date.now();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".cava-bar")].every((bar) => {
+        const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+        return !match || Number(match[1]) < 0.004;
+      }),
+    null,
+    { timeout: 5000 },
+  );
+  report.pauseDecay = {
+    pausedState,
+    atPause: sum(levelsAtPause),
+    after80: sum(levelsAfter80),
+    after260: sum(levelsAfter260),
+    after2160: sum(levelsAfter2160),
+    zeroAfterMs: 2160 + Date.now() - zeroStartedAt,
+  };
+  assert.equal(report.pauseDecay.pausedState.playing, "false", "暂停后 CAVA 应标记为非播放");
+  assert.equal(report.pauseDecay.pausedState.stageVisibility, "visible", "暂停不应直接隐藏 CAVA");
+  assert.ok(report.pauseDecay.atPause > 0.05, "暂停瞬间应保留现有柱高");
+  assert.ok(
+    report.pauseDecay.after260 < report.pauseDecay.after80,
+    `暂停后柱高应自然下降: ${JSON.stringify(report.pauseDecay)}`,
+  );
+  assert.ok(report.pauseDecay.after2160 < report.pauseDecay.atPause * 0.1, "暂停后柱高应持续衰减");
+
+  await page.locator(".transport-play").click();
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".cava-bar")].some((bar) => {
+        const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+        return match && Number(match[1]) > 0.05;
+      }),
+    null,
+    { timeout: 12000 },
+  );
+
+  await page.locator(".view-switch").click();
+  await page.locator(".library-view").waitFor();
+  await page.locator(".track-row").nth(targets.withoutLyrics).click();
+  await page.waitForFunction(
+    () => {
+      const audio = document.querySelector("audio");
+      return Boolean(audio && !audio.paused && audio.currentTime > 0.2);
+    },
+    null,
+    { timeout: 15000 },
+  );
+  await page.locator(".view-switch").click();
+  await page.locator(".lyrics-view").waitFor();
+  await page.waitForFunction(
+    () => !document.querySelector(".lyrics-loading"),
+    null,
+    { timeout: 5000 },
+  );
+  report.noLyrics = await page.evaluate(() => ({
+    title: document.querySelector(".lyrics-meta h1")?.innerText,
+    lyricCount: document.querySelectorAll(".lyric-line").length,
+    empty: document.querySelector(".lyrics-empty")?.innerText,
+    atmosphereBackground: getComputedStyle(document.querySelector(".app-atmosphere")).backgroundImage,
+    cavaCount: document.querySelectorAll(".cava-bar").length,
+  }));
+  await page.screenshot({ path: `${outputDir}/04-no-lyrics.png` });
+  assert.equal(report.noLyrics.lyricCount, 0, "切换到无歌词歌曲后不应保留上一首歌词");
+  assert.match(report.noLyrics.empty || "", /没有内嵌 LRC 歌词/, "无歌词状态应显示明确空状态");
+  assert.equal(report.noLyrics.cavaCount, 24, "无歌词页仍应保留全局 CAVA");
+
+  await page.locator(".view-switch").click();
+  await page.locator(".library-view").waitFor();
+  const nextIndex = (targets.syncedLyrics + 1) % targets.count;
+  await page.locator(".track-row").nth(nextIndex).click();
+  await page.waitForTimeout(900);
+  report.theme = await page.evaluate(() => ({
+    accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
+    secondary: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--secondary"),
+    atmosphereBackground: getComputedStyle(document.querySelector(".app-atmosphere")).backgroundImage,
+  }));
+  await page.screenshot({ path: `${outputDir}/05-theme.png` });
+  assert.match(report.theme.atmosphereBackground, /cover/, "切歌后全局封面背景应更新");
+
+  report.consoleErrors = consoleErrors;
+  assert.deepEqual(consoleErrors, [], "浏览器控制台不应出现错误");
+
+  console.log(JSON.stringify(report, null, 2));
+} finally {
+  await browser.close();
 }
-
-await page.locator(".transport-skip").nth(1).click();
-await page.waitForTimeout(250);
-report.nextWithLyrics = await page.evaluate(() => ({
-  title: document.querySelector(".lyrics-meta h1")?.innerText,
-  lyricCount: document.querySelectorAll(".lyric-line").length,
-}));
-
-await page.locator(".transport-skip").nth(1).click();
-await page.waitForTimeout(650);
-report.nextWithoutLyrics = await page.evaluate(() => ({
-  title: document.querySelector(".lyrics-meta h1")?.innerText,
-  lyricCount: document.querySelectorAll(".lyric-line").length,
-  empty: document.querySelector(".lyrics-empty")?.innerText,
-}));
-await page.screenshot({ path: `${outputDir}/07-no-lyrics.png` });
-
-await page.locator(".view-switch").click();
-await page.locator(".track-row").nth(4).click();
-await page.waitForTimeout(700);
-report.sunriseTheme = await page.evaluate(() => ({
-  accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
-  secondary: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--secondary"),
-  title: document.querySelector(".rail-now")?.innerText,
-}));
-await page.screenshot({ path: `${outputDir}/08-sunrise-theme.png` });
-
-report.consoleErrors = consoleErrors;
-console.log(JSON.stringify(report, null, 2));
-
-await browser.close();

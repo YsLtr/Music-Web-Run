@@ -1,14 +1,15 @@
 import type { CSSProperties } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { Cava } from "./components/Cava";
 import { LibraryView } from "./components/LibraryView";
 import { LyricsView } from "./components/LyricsView";
 import { TopBar } from "./components/TopBar";
 import { TransportRail } from "./components/TransportRail";
 import { VinylPlayer } from "./components/VinylPlayer";
-import { useCavaPreference } from "./hooks/useCavaPreference";
 import { useLibrary } from "./hooks/useLibrary";
 import { usePlayer } from "./hooks/usePlayer";
 import { useTheme } from "./hooks/useTheme";
+import { coverURL } from "./lib/api";
 import { themeVariables } from "./lib/colors";
 import type { ViewMode } from "./types";
 
@@ -19,11 +20,11 @@ export function App() {
   const player = usePlayer(tracks, appName);
   const [view, setView] = useState<ViewMode>("library");
   const [vinylOpen, setVinylOpen] = useState(false);
-  const [cavaEnabled, setCavaEnabled] = useCavaPreference();
   const theme = useTheme(player.currentTrack);
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
   const hasCurrent = Boolean(player.currentTrack);
+  const backdropURL = player.currentTrack ? coverURL(player.currentTrack, "large") : "";
 
   const toggleView = () => {
     if (!player.currentTrack) {
@@ -77,15 +78,13 @@ export function App() {
         if (hasCurrent) {
           toggleView();
         }
-      } else if (key === "c") {
-        setCavaEnabled((value) => !value);
       } else if (key === "escape") {
         setView("library");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle, setCavaEnabled]);
+  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle]);
 
   const themeStyle = themeVariables(theme) as unknown as CSSProperties;
 
@@ -118,6 +117,19 @@ export function App() {
       className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${vinylOpen ? "is-vinyl-open" : ""} ${player.currentTrack ? "has-vinyl" : ""}`}
       style={themeStyle}
     >
+      <div
+        className={`app-atmosphere ${player.currentTrack ? "has-cover" : ""}`}
+        style={backdropURL ? { backgroundImage: `url("${backdropURL}")` } : undefined}
+        aria-hidden="true"
+      />
+      <div className="app-veil" aria-hidden="true" />
+      <div className="app-grid" aria-hidden="true" />
+      <Cava
+        analyser={player.analyser}
+        playing={player.isPlaying}
+        accent={theme.accent}
+        secondary={theme.secondary}
+      />
       <TransportRail player={player} tracks={tracks} />
       {player.currentTrack ? (
         <VinylPlayer
@@ -143,10 +155,6 @@ export function App() {
             currentTime={player.currentTime}
             duration={player.duration}
             isPlaying={player.isPlaying}
-            analyser={player.analyser}
-            theme={theme}
-            cavaEnabled={cavaEnabled}
-            onCavaChange={setCavaEnabled}
             onSeek={player.seek}
           />
         ) : (

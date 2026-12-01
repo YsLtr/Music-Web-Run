@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { Theme } from "../lib/colors";
-import { coverURL, fetchLyrics } from "../lib/api";
+import { fetchLyrics } from "../lib/api";
 import { activeLyricIndex, parseLRC } from "../lib/lrc";
 import type { LyricDocument, Track } from "../types";
-import { Cava } from "./Cava";
 import { MusicNoteIcon, SparkIcon } from "./Icons";
 
 interface LyricsViewProps {
@@ -11,10 +9,6 @@ interface LyricsViewProps {
   currentTime: number;
   duration: number;
   isPlaying: boolean;
-  analyser: AnalyserNode | null;
-  theme: Theme;
-  cavaEnabled: boolean;
-  onCavaChange: (enabled: boolean) => void;
   onSeek: (seconds: number) => void;
 }
 
@@ -30,10 +24,6 @@ export function LyricsView({
   currentTime,
   duration,
   isPlaying,
-  analyser,
-  theme,
-  cavaEnabled,
-  onCavaChange,
   onSeek,
 }: LyricsViewProps) {
   const [retryToken, setRetryToken] = useState(0);
@@ -126,21 +116,16 @@ export function LyricsView({
     container.scrollTo({ top: Math.max(0, target), behavior: reduceMotion ? "auto" : "smooth" });
   }, [activeIndex, visibleLyrics.document]);
 
-  const cover = coverURL(track, "large");
   const synced = Boolean(visibleLyrics.document?.synced);
   const hasLines = Boolean(visibleLyrics.document && visibleLyrics.document.lines.length > 0);
   const playbackLabel = isPlaying ? "PLAYING" : "PAUSED";
 
   return (
     <section
-      className={`lyrics-view ${scrolling ? "is-scrolling" : ""}`}
+      className={`view-stage lyrics-view ${scrolling ? "is-scrolling" : ""}`}
       aria-label={`${track.title} 的歌词`}
     >
-      <div className="lyrics-ambient" style={{ backgroundImage: `url("${cover}")` }} aria-hidden="true" />
-      <div className="lyrics-veil" aria-hidden="true" />
-      <div className="lyrics-grid" aria-hidden="true" />
-
-      <div className="lyrics-meta">
+      <div className="view-meta lyrics-meta">
         <div>
           <span className="eyebrow">
             <SparkIcon />
@@ -161,9 +146,9 @@ export function LyricsView({
         </div>
       </div>
 
-      <div className="lyrics-scroll-shell">
+      <div className="view-scroll-shell lyrics-scroll-shell">
         <div
-          className={`lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
+          className={`view-scroll lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
           ref={scrollRef}
           onWheel={() => {
             pauseAutoScrollUntilRef.current = Date.now() + 4500;
@@ -227,35 +212,8 @@ export function LyricsView({
           )}
           <div className="lyrics-spacer is-tail" aria-hidden="true" />
         </div>
-        <div className="lyrics-scroll-fade is-bottom" aria-hidden="true" />
+        <div className="view-scroll-fade lyrics-scroll-fade is-bottom" aria-hidden="true" />
       </div>
-
-      <Cava
-        analyser={analyser}
-        playing={isPlaying}
-        trackId={track.id}
-        accent={theme.accent}
-        secondary={theme.secondary}
-        enabled={cavaEnabled}
-        onEnabledChange={onCavaChange}
-      />
-
-      {cavaEnabled ? (
-        <div className="cava-hint" aria-hidden="true">
-          <span className="cava-mark">CAVA</span>
-          <span>17° / 在波形显示区按住，向左下完整划过关闭</span>
-        </div>
-      ) : (
-        <button
-          type="button"
-          className="cava-return-hint"
-          onClick={() => onCavaChange(true)}
-          aria-label="重新开启 CAVA 音乐可视化"
-        >
-          <span className="cava-mark">CAVA OFF</span>
-          <span>在左侧波形区域向右上划动重新开启</span>
-        </button>
-      )}
     </section>
   );
 }

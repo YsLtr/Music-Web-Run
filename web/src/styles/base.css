@@ -97,12 +97,6 @@ button:disabled {
   outline-offset: 3px;
 }
 
-html.is-cava-gesture,
-html.is-cava-gesture * {
-  user-select: none !important;
-  -webkit-user-select: none !important;
-}
-
 .app-shell {
   --accent: #41a2ca;
   --accent-rgb: 65 162 202;
@@ -122,22 +116,50 @@ html.is-cava-gesture * {
     linear-gradient(124deg, #0f1113 0%, #171a1c 48%, #121516 100%);
 }
 
-.app-shell::before {
-  content: "";
+.app-atmosphere {
+  position: absolute;
+  inset: -18%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-position: center;
+  background-size: cover;
+  filter: blur(64px) saturate(1.22) brightness(0.54);
+  transform: scale(1.12);
+  transition: opacity 720ms var(--ease-out);
+}
+
+.app-atmosphere.has-cover {
+  opacity: 0.68;
+}
+
+.app-veil {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 1;
   pointer-events: none;
-  opacity: 0.28;
+  background:
+    radial-gradient(74% 62% at 76% 9%, rgb(var(--accent-rgb) / 0.18), transparent 63%),
+    radial-gradient(50% 44% at 12% 88%, rgb(var(--secondary-rgb) / 0.09), transparent 74%),
+    linear-gradient(180deg, rgb(10 12 14 / 0.48) 0%, rgb(11 13 15 / 0.2) 30%, rgb(10 12 14 / 0.34) 72%, rgb(9 11 13 / 0.76) 100%),
+    linear-gradient(90deg, rgb(8 10 12 / 0.4), transparent 28%, transparent 76%, rgb(8 10 12 / 0.18));
+}
+
+.app-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.18;
   background-image:
-    linear-gradient(rgb(255 255 255 / 0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.012) 1px, transparent 1px);
-  background-size: 96px 96px;
-  mask-image: linear-gradient(90deg, #000, transparent 62%);
+    repeating-linear-gradient(127deg, transparent 0 74px, rgb(255 255 255 / 0.025) 75px, transparent 76px),
+    radial-gradient(circle at 50% 50%, transparent 22%, rgb(0 0 0 / 0.32) 94%);
+  mask-image: linear-gradient(180deg, transparent, #000 17%, #000 80%, transparent);
 }
 
 .main-stage {
   position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   min-width: 0;

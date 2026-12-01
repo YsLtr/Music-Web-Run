@@ -1,4 +1,4 @@
-.lyrics-view {
+.view-stage {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -6,6 +6,9 @@
   min-height: 0;
   overflow: hidden;
   isolation: isolate;
+}
+
+.lyrics-view {
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -21,43 +24,7 @@
   pointer-events: none;
 }
 
-.lyrics-ambient {
-  position: absolute;
-  inset: -16%;
-  z-index: 0;
-  pointer-events: none;
-  background-position: center;
-  background-size: cover;
-  filter: blur(58px) saturate(1.28) brightness(0.56);
-  opacity: 0.76;
-  transform: scale(1.18);
-}
-
-.lyrics-veil {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(74% 62% at 76% 9%, rgb(var(--accent-rgb) / 0.2), transparent 63%),
-    radial-gradient(50% 44% at 12% 88%, rgb(var(--secondary-rgb) / 0.1), transparent 74%),
-    linear-gradient(180deg, rgb(10 12 14 / 0.5) 0%, rgb(11 13 15 / 0.2) 30%, rgb(10 12 14 / 0.32) 72%, rgb(9 11 13 / 0.74) 100%),
-    linear-gradient(90deg, rgb(8 10 12 / 0.42), transparent 28%, transparent 76%, rgb(8 10 12 / 0.18));
-}
-
-.lyrics-grid {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0.22;
-  background-image:
-    repeating-linear-gradient(127deg, transparent 0 74px, rgb(255 255 255 / 0.025) 75px, transparent 76px),
-    radial-gradient(circle at 50% 50%, transparent 22%, rgb(0 0 0 / 0.32) 94%);
-  mask-image: linear-gradient(180deg, transparent, #000 17%, #000 80%, transparent);
-}
-
-.lyrics-meta {
+.view-meta {
   position: relative;
   z-index: 6;
   display: flex;
@@ -68,11 +35,11 @@
   padding: clamp(24px, 3.4vh, 40px) clamp(24px, 4.6vw, 68px) 14px;
 }
 
-.lyrics-meta > div:first-child {
+.view-meta > div:first-child {
   min-width: 0;
 }
 
-.lyrics-meta h1 {
+.view-meta h1 {
   max-width: 980px;
   margin: 10px 0 7px;
   overflow: hidden;
@@ -86,7 +53,7 @@
   white-space: nowrap;
 }
 
-.lyrics-meta p {
+.view-meta p {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -151,7 +118,7 @@
   letter-spacing: 0.08em;
 }
 
-.lyrics-scroll-shell {
+.view-scroll-shell {
   position: relative;
   z-index: 3;
   display: flex;
@@ -160,7 +127,7 @@
   min-width: 0;
 }
 
-.lyrics-scroll {
+.view-scroll {
   position: relative;
   flex: 1 1 0;
   width: 100%;
@@ -178,11 +145,11 @@
   contain: layout paint style;
 }
 
-.lyrics-scroll::-webkit-scrollbar {
+.view-scroll::-webkit-scrollbar {
   display: none;
 }
 
-.lyrics-scroll-fade {
+.view-scroll-fade {
   position: absolute;
   right: 0;
   left: 0;
@@ -191,7 +158,7 @@
   pointer-events: none;
 }
 
-.lyrics-scroll-fade.is-bottom {
+.view-scroll-fade.is-bottom {
   bottom: 0;
   background: linear-gradient(0deg, rgb(9 11 13 / 0.9), rgb(9 11 13 / 0));
 }
@@ -415,10 +382,6 @@
   animation-delay: -1.4s;
 }
 
-.cava-surface.is-cava-dragging {
-  cursor: grabbing;
-}
-
 @keyframes lyrics-shimmer {
   50% {
     background-position: -120% 0;
@@ -433,12 +396,12 @@
 }
 
 @media (max-width: 900px) {
-  .lyrics-meta {
+  .view-meta {
     padding: 22px 25px 10px;
     gap: 18px;
   }
 
-  .lyrics-meta h1 {
+  .view-meta h1 {
     font-size: clamp(25px, 6.7vw, 42px);
   }
 
@@ -446,7 +409,7 @@
     display: none;
   }
 
-  .lyrics-scroll {
+  .view-scroll {
     padding-right: clamp(22px, 7vw, 70px);
     padding-left: max(
       clamp(22px, 7vw, 70px),
@@ -462,31 +425,28 @@
     font-size: clamp(19px, 3.2vw, 27px);
   }
 
-  .lyrics-ambient {
-    filter: blur(40px) saturate(1.24) brightness(0.54);
-  }
 }
 
 @media (max-width: 600px) {
-  .lyrics-meta {
+  .view-meta {
     padding: 17px 18px 6px;
   }
 
-  .lyrics-meta .eyebrow {
+  .view-meta .eyebrow {
     font-size: 7px;
   }
 
-  .lyrics-meta h1 {
+  .view-meta h1 {
     margin-top: 8px;
     font-size: clamp(23px, 7vw, 32px);
     white-space: normal;
   }
 
-  .lyrics-meta p {
+  .view-meta p {
     font-size: 9px;
   }
 
-  .lyrics-scroll {
+  .view-scroll {
     padding-right: 20px;
     padding-left: max(23px, calc(var(--vinyl-open, 0px) + 14px));
   }
@@ -526,12 +486,12 @@
 }
 
 @media (max-height: 720px) {
-  .lyrics-meta {
+  .view-meta {
     padding-top: 17px;
     padding-bottom: 7px;
   }
 
-  .lyrics-meta h1 {
+  .view-meta h1 {
     margin-top: 6px;
     margin-bottom: 4px;
     font-size: clamp(23px, 3.2vw, 39px);

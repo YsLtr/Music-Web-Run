@@ -41,9 +41,9 @@ export function LibraryView({
   const hasResults = filtered.length > 0;
 
   return (
-    <section className="library-view" aria-busy={loading} aria-label="音乐列表">
-      <div className="library-heading">
-        <div>
+    <section className="view-stage library-view" aria-busy={loading} aria-label="音乐列表">
+      <div className="view-meta library-heading">
+        <div className="library-title">
           <span className="eyebrow">
             <SparkIcon />
             THE COLLECTION
@@ -88,53 +88,58 @@ export function LibraryView({
         </div>
       </div>
 
-      {error && hasTracks ? (
-        <div className="inline-error" role="alert">
-          <span>{error}</span>
-          <button type="button" onClick={onReload}>
-            重试
-          </button>
-        </div>
-      ) : null}
+      <div className="view-scroll-shell library-scroll-shell">
+        <div className="view-scroll library-scroll">
+          {error && hasTracks ? (
+            <div className="inline-error" role="alert">
+              <span>{error}</span>
+              <button type="button" onClick={onReload}>
+                重试
+              </button>
+            </div>
+          ) : null}
 
-      {!hasTracks && loading ? (
-        <TrackSkeleton />
-      ) : !hasTracks && error ? (
-        <LoadFailure message={error} onReload={onReload} />
-      ) : !hasTracks ? (
-        <EmptyLibrary onReload={onReload} />
-      ) : !hasResults ? (
-        <div className="no-results">
-          <SearchIcon size={24} />
-          <h2>没有匹配的唱片</h2>
-          <p>换一个关键词，或清空搜索查看全部 {tracks.length} 首音乐。</p>
-          <button type="button" onClick={() => setQuery("")}>
-            清空搜索
-          </button>
+          {!hasTracks && loading ? (
+            <TrackSkeleton />
+          ) : !hasTracks && error ? (
+            <LoadFailure message={error} onReload={onReload} />
+          ) : !hasTracks ? (
+            <EmptyLibrary onReload={onReload} />
+          ) : !hasResults ? (
+            <div className="no-results">
+              <SearchIcon size={24} />
+              <h2>没有匹配的唱片</h2>
+              <p>换一个关键词，或清空搜索查看全部 {tracks.length} 首音乐。</p>
+              <button type="button" onClick={() => setQuery("")}>
+                清空搜索
+              </button>
+            </div>
+          ) : (
+            <div className="track-list" aria-label={`${filtered.length} 首歌曲`}>
+              <div className="track-list-head" aria-hidden="true">
+                <span>NO.</span>
+                <span />
+                <span>唱片 / 艺术家</span>
+                <span>专辑</span>
+                <span>格式</span>
+                <span />
+              </div>
+              {filtered.map(({ track, index }, resultIndex) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  index={index}
+                  resultIndex={resultIndex}
+                  active={index === currentIndex}
+                  playing={isPlaying}
+                  onSelect={onSelect}
+                />
+              ))}
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="track-list" aria-label={`${filtered.length} 首歌曲`}>
-          <div className="track-list-head" aria-hidden="true">
-            <span>NO.</span>
-            <span />
-            <span>唱片 / 艺术家</span>
-            <span>专辑</span>
-            <span>格式</span>
-            <span />
-          </div>
-          {filtered.map(({ track, index }, resultIndex) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              index={index}
-              resultIndex={resultIndex}
-              active={index === currentIndex}
-              playing={isPlaying}
-              onSelect={onSelect}
-            />
-          ))}
-        </div>
-      )}
+        <div className="view-scroll-fade library-scroll-fade is-bottom" aria-hidden="true" />
+      </div>
     </section>
   );
 }

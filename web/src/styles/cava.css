@@ -16,24 +16,13 @@
 .cava-stage {
   position: absolute;
   inset: 0;
-  contain: layout paint style;
   pointer-events: none;
-  opacity: 0.98;
-  transition:
-    opacity 220ms var(--ease-out),
-    visibility 220ms var(--ease-out);
-}
-
-.cava-surface.is-off .cava-stage {
-  visibility: hidden;
-  opacity: 0;
+  opacity: 0.68;
 }
 
 .cava-bars {
   position: absolute;
   inset: 0;
-  z-index: 2;
-  pointer-events: none;
 }
 
 .cava-bar {
@@ -42,140 +31,16 @@
   height: 100%;
   min-width: 3px;
   border-radius: 4px 4px 1px 1px;
-  opacity: 0.94;
+  opacity: 0.72;
   backface-visibility: hidden;
   transform: scaleY(0);
   transform-origin: 50% 100%;
   will-change: transform;
 }
 
-.cava-glow {
-  position: absolute;
-  inset: 20% 11% 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 48% 74%, rgb(var(--accent-rgb) / 0.13), transparent 57%),
-    radial-gradient(ellipse at 72% 70%, rgb(var(--secondary-rgb) / 0.08), transparent 46%);
-  transition: opacity 280ms var(--ease-out);
-}
-
-.cava-reflection {
-  position: absolute;
-  right: 4%;
-  bottom: 8%;
-  left: 4%;
-  z-index: 1;
-  height: 28%;
-  pointer-events: none;
-  opacity: 0.3;
-  background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.09), transparent 78%);
-  transition: opacity 280ms var(--ease-out);
-}
-
-.cava-origin {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  pointer-events: none;
-}
-
-.lyrics-view.is-cava-holding,
-.lyrics-view.is-cava-dragging,
-.lyrics-view.is-cava-dragging .lyrics-scroll {
-  cursor: grabbing;
-}
-
-.cava-hint {
-  position: absolute;
-  right: clamp(18px, 3vw, 34px);
-  bottom: clamp(14px, 2.4vh, 24px);
-  z-index: 7;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: rgb(242 235 224 / 0.32);
-  font-size: 7px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-  transition: opacity 180ms var(--ease-out);
-}
-
-.cava-surface.is-cava-dragging ~ .cava-hint {
-  opacity: 0.35;
-}
-
-.cava-mark {
-  display: inline-flex;
-  align-items: center;
-  min-height: 19px;
-  padding: 0 7px;
-  color: var(--accent);
-  font-size: 6.5px;
-  font-weight: 720;
-  letter-spacing: 0.16em;
-  border: 1px solid rgb(var(--accent-rgb) / 0.22);
-  border-radius: 999px;
-  background: rgb(var(--accent-rgb) / 0.045);
-}
-
-.cava-return-hint {
-  position: absolute;
-  bottom: clamp(15px, 2.5vh, 25px);
-  left: clamp(17px, 3vw, 32px);
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 48px;
-  padding: 9px 12px 10px;
-  gap: 4px;
-  overflow: hidden;
-  color: rgb(242 235 224 / 0.46);
-  font-size: 8px;
-  letter-spacing: 0.04em;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: rgb(13 16 18 / 0.72);
-  backdrop-filter: blur(10px);
-  transition:
-    color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out);
-}
-
-.cava-return-hint:hover {
-  color: var(--ink-soft);
-  border-color: rgb(var(--accent-rgb) / 0.22);
-}
-
-@media (max-width: 900px) {
-  .cava-hint {
-    right: 18px;
-  }
-
-  .cava-hint > span:last-child {
-    display: none;
-  }
-}
-
 @media (max-width: 600px) {
   .cava-surface {
     left: -48%;
     width: 196%;
-  }
-
-  .cava-return-hint {
-    left: 14px;
-    bottom: 14px;
-    max-width: calc(100% - 42px);
-    font-size: 7px;
-  }
-
-  .cava-hint {
-    right: 14px;
-    bottom: 14px;
   }
 }
