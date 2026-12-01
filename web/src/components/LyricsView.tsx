@@ -38,8 +38,27 @@ export function LyricsView({
 }: LyricsViewProps) {
   const [retryToken, setRetryToken] = useState(0);
   const [lyrics, setLyrics] = useState<LyricState>(() => initialLyricState(track));
+  const [scrolling, setScrolling] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pauseAutoScrollUntilRef = useRef(0);
+  const scrollingRef = useRef(false);
+  const scrollStopTimerRef = useRef(0);
+
+  const onLyricsScroll = () => {
+    if (!scrollingRef.current) {
+      scrollingRef.current = true;
+      setScrolling(true);
+    }
+    window.clearTimeout(scrollStopTimerRef.current);
+    scrollStopTimerRef.current = window.setTimeout(() => {
+      scrollingRef.current = false;
+      setScrolling(false);
+    }, 140);
+  };
+
+  useEffect(() => {
+    return () => window.clearTimeout(scrollStopTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,7 +115,13 @@ export function LyricsView({
     if (!container || !line) {
       return;
     }
-    const target = line.offsetTop - container.clientHeight * 0.44;
+    const containerRect = container.getBoundingClientRect();
+    const vinylRect = document.querySelector<HTMLElement>(".vinyl-float")?.getBoundingClientRect();
+    const playheadY = vinylRect
+      ? vinylRect.top + vinylRect.height / 2
+      : containerRect.top + containerRect.height * 0.44;
+    const target =
+      line.offsetTop + line.offsetHeight / 2 - (playheadY - containerRect.top);
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     container.scrollTo({ top: Math.max(0, target), behavior: reduceMotion ? "auto" : "smooth" });
   }, [activeIndex, visibleLyrics.document]);
@@ -108,7 +133,7 @@ export function LyricsView({
 
   return (
     <section
-      className="lyrics-view"
+      className={`lyrics-view ${scrolling ? "is-scrolling" : ""}`}
       aria-label={`${track.title} 的歌词`}
     >
       <div className="lyrics-ambient" style={{ backgroundImage: `url("${cover}")` }} aria-hidden="true" />
@@ -142,10 +167,13 @@ export function LyricsView({
           ref={scrollRef}
           onWheel={() => {
             pauseAutoScrollUntilRef.current = Date.now() + 4500;
+            onLyricsScroll();
           }}
           onTouchMove={() => {
             pauseAutoScrollUntilRef.current = Date.now() + 4500;
+            onLyricsScroll();
           }}
+          onScroll={onLyricsScroll}
         >
           <div className="lyrics-spacer" aria-hidden="true" />
           {visibleLyrics.loading ? (
@@ -199,7 +227,6 @@ export function LyricsView({
           )}
           <div className="lyrics-spacer is-tail" aria-hidden="true" />
         </div>
-        <div className="lyrics-scroll-fade is-top" aria-hidden="true" />
         <div className="lyrics-scroll-fade is-bottom" aria-hidden="true" />
       </div>
 
@@ -216,7 +243,7 @@ export function LyricsView({
       {cavaEnabled ? (
         <div className="cava-hint" aria-hidden="true">
           <span className="cava-mark">CAVA</span>
-          <span>17° / 在波形显示区按住，向左下划过逐根息停</span>
+          <span>17° / 在波形显示区按住，向左下完整划过关闭</span>
         </div>
       ) : (
         <button

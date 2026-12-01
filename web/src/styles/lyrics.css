@@ -17,6 +17,10 @@
   -webkit-user-select: none;
 }
 
+.lyrics-view.is-scrolling .lyrics-scroll > * {
+  pointer-events: none;
+}
+
 .lyrics-ambient {
   position: absolute;
   inset: -16%;
@@ -185,11 +189,6 @@
   z-index: 2;
   height: clamp(28px, 5vh, 54px);
   pointer-events: none;
-}
-
-.lyrics-scroll-fade.is-top {
-  top: 0;
-  background: linear-gradient(180deg, rgb(9 11 13 / 0.9), rgb(9 11 13 / 0));
 }
 
 .lyrics-scroll-fade.is-bottom {

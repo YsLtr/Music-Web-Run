@@ -41,7 +41,26 @@ report.library = await page.evaluate(() => ({
   accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
 }));
 
-await page.locator(".track-row").nth(1).click();
+const lyricsTrackIndex = await page.evaluate(async () => {
+  const response = await fetch("/api/library");
+  const data = await response.json();
+  for (const [index, track] of data.tracks.entries()) {
+    if (!track.hasLyrics || track.title === "Era") {
+      continue;
+    }
+    const lyricsResponse = await fetch(`/api/tracks/${track.id}/lyrics`);
+    if (!lyricsResponse.ok) {
+      continue;
+    }
+    const lyrics = await lyricsResponse.json();
+    if (typeof lyrics.content === "string" && /\[\d{1,3}:\d{1,2}/.test(lyrics.content)) {
+      return index;
+    }
+  }
+  const fallback = data.tracks.findIndex((track) => track.hasLyrics);
+  return Math.max(fallback, 0);
+});
+await page.locator(".track-row").nth(lyricsTrackIndex).click();
 await page.waitForFunction(() => {
   const audio = document.querySelector("audio");
   return Boolean(audio && !audio.paused && audio.currentTime > 0.25);
@@ -90,20 +109,32 @@ await page.waitForTimeout(900);
 await page.screenshot({ path: `${outputDir}/04-lyrics.png` });
 report.lyrics = await page.evaluate(() => {
   const bars = [...document.querySelectorAll(".cava-bar")];
+  const barRects = bars.map((bar) => bar.getBoundingClientRect());
   const surface = document.querySelector(".cava-surface");
   const blur = document.querySelector(".cava-blur");
   const scrollShell = document.querySelector(".lyrics-scroll-shell");
+  const origin = document.querySelector(".cava-origin");
   return {
     title: document.querySelector(".lyrics-meta h1")?.innerText,
     lyricCount: document.querySelectorAll(".lyric-line").length,
     cavaBarCount: bars.length,
     cavaBarTransforms: bars.slice(0, 3).map((bar) => bar.style.transform),
+    barRoots: {
+      min: Math.min(...barRects.map((rect) => rect.bottom)),
+      max: Math.max(...barRects.map((rect) => rect.bottom)),
+    },
+    visibleBars: barRects.filter(
+      (rect) => rect.height > 1 && rect.top < window.innerHeight && rect.bottom > 0,
+    ).length,
     cavaBackdrop: blur ? getComputedStyle(blur).backdropFilter : null,
     cavaAngle: surface ? getComputedStyle(surface).transform : null,
     surfaceClass: surface?.className,
     surfaceRect: surface?.getBoundingClientRect().toJSON(),
     surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
     surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
+    cavaOriginY: origin?.getBoundingClientRect().top,
+    viewportHeight: window.innerHeight,
+    topFadeLayers: document.querySelectorAll(".lyrics-scroll-fade.is-top").length,
     lyricsZ: scrollShell ? getComputedStyle(scrollShell).zIndex : null,
     scrollMask: document.querySelector(".lyrics-scroll")
       ? getComputedStyle(document.querySelector(".lyrics-scroll")).maskImage
@@ -125,6 +156,38 @@ if (firstLyric) {
   report.selection = await page.evaluate(() => window.getSelection()?.toString() || "");
 }
 
+await page.evaluate(() => {
+  const lines = [...document.querySelectorAll(".lyric-line")];
+  lines[Math.min(24, lines.length - 1)]?.click();
+});
+await page.waitForTimeout(1100);
+report.alignment = await page.evaluate(() => {
+  const line = document.querySelector(".lyric-line.is-active")?.getBoundingClientRect();
+  const vinyl = document.querySelector(".vinyl-float")?.getBoundingClientRect();
+  if (!line || !vinyl) {
+    return null;
+  }
+  const lineCenter = line.top + line.height / 2;
+  const vinylCenter = vinyl.top + vinyl.height / 2;
+  return { lineCenter, vinylCenter, delta: lineCenter - vinylCenter };
+});
+
+await page.waitForFunction(
+  () =>
+    [...document.querySelectorAll(".cava-bar")].some((bar) => {
+      const match = /scaleY\(([-\d.]+)\)/.exec(bar.style.transform);
+      const rect = bar.getBoundingClientRect();
+      return (
+        match &&
+        Number(match[1]) > 0.08 &&
+        rect.height > 4 &&
+        rect.top < window.innerHeight &&
+        rect.bottom > 0
+      );
+    }),
+  { timeout: 12000 },
+);
+
 const cavaPoints = await page.evaluate(() => {
   const surface = document.querySelector(".cava-surface");
   const origin = document.querySelector(".cava-origin");
@@ -140,6 +203,25 @@ const cavaPoints = await page.evaluate(() => {
   const height = surface.clientHeight;
   const left = Math.max(bounds.left, clip.left, 0);
   const right = Math.min(bounds.right, clip.right, window.innerWidth);
+  const rightBar = [...document.querySelectorAll(".cava-bar")]
+    .map((bar) => {
+      const rect = bar.getBoundingClientRect();
+      const barLeft = Math.max(rect.left, clip.left + 2);
+      const barRight = Math.min(rect.right, clip.right - 2);
+      const barTop = Math.max(rect.top, clip.top + 2);
+      const barBottom = Math.min(rect.bottom, clip.bottom - 2);
+      if (barRight <= barLeft || barBottom <= barTop) {
+        return null;
+      }
+      const x = (barLeft + barRight) / 2;
+      return {
+        x,
+        y: (barTop + barBottom) / 2,
+        position: (x - left) / Math.max(right - left, 1),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.position - a.position)[0];
   const points = [];
   for (let localY = -height * 0.86; localY <= -height * 0.12; localY += height * 0.02) {
     for (let localX = -width * 0.48; localX <= width * 0.48; localX += width * 0.01) {
@@ -151,13 +233,10 @@ const cavaPoints = await page.evaluate(() => {
       }
     }
   }
-  const rightPoint = points
-    .filter((point) => point.position > 0.93)
-    .sort((a, b) => a.y - b.y)[0];
   const leftPoint = points
     .filter((point) => point.position < 0.07)
     .sort((a, b) => b.y - a.y)[0];
-  return rightPoint && leftPoint ? { left: leftPoint, right: rightPoint } : null;
+  return rightBar && leftPoint ? { left: leftPoint, right: rightBar } : null;
 });
 
 const barProfile = () =>
@@ -215,13 +294,10 @@ if (cavaPoints) {
   report.cavaDrag.rightScaleBefore = beforeProfile.right;
   report.cavaDrag.leftScaleDuring = duringProfileA.left;
   report.cavaDrag.rightScaleDuring = duringProfileA.right;
-  report.cavaDrag.rightFrozen =
-    duringProfileA.right === duringProfileB.right &&
-    duringProfileA.rightSignature === duringProfileB.rightSignature;
   report.cavaDrag.leftStillAnimating =
     duringProfileA.leftSignature !== duringProfileB.leftSignature;
-  report.cavaDrag.rightStillVisible =
-    duringProfileA.right > beforeProfile.right * 0.7;
+  report.cavaDrag.rightStillAnimating =
+    duringProfileA.rightSignature !== duringProfileB.rightSignature;
   await page.screenshot({ path: `${outputDir}/05-cava-drag.png` });
   await page.mouse.up();
   await page.waitForTimeout(200);
@@ -230,17 +306,55 @@ if (cavaPoints) {
     wipe: document.querySelector(".cava-surface")?.dataset.cavaWipe || null,
   }));
 
-  await page.mouse.move(right.x, right.y);
-  await page.mouse.down();
-  for (let step = 1; step <= 24; step += 1) {
-    await page.mouse.move(
-      right.x + ((left.x - right.x) * step) / 24,
-      right.y + ((left.y - right.y) * step) / 24,
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".cava-bar")].some((bar) => {
+        const rect = bar.getBoundingClientRect();
+        return (
+          rect.height > 4 &&
+          rect.top < window.innerHeight &&
+          rect.bottom > 0
+        );
+      }),
+    { timeout: 12000 },
+  );
+  const closeStart = await page.evaluate(() => {
+    const bars = [...document.querySelectorAll(".cava-bar")];
+    const clip = document.querySelector(".lyrics-view").getBoundingClientRect();
+    return (
+      bars
+        .map((bar) => {
+          const rect = bar.getBoundingClientRect();
+          const left = Math.max(rect.left, clip.left + 2);
+          const right = Math.min(rect.right, clip.right - 2);
+          const top = Math.max(rect.top, clip.top + 2);
+          const bottom = Math.min(rect.bottom, clip.bottom - 2);
+          if (right <= left || bottom <= top) {
+            return null;
+          }
+          return { x: (left + right) / 2, y: (top + bottom) / 2 };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.x - a.x)[0] ?? null
     );
-    await page.waitForTimeout(10);
+  });
+  if (closeStart) {
+    const closeEnd = {
+      x: 200,
+      y: Math.min(900, closeStart.y + 160),
+    };
+    await page.mouse.move(closeStart.x, closeStart.y);
+    await page.mouse.down();
+    for (let step = 1; step <= 24; step += 1) {
+      await page.mouse.move(
+        closeStart.x + ((closeEnd.x - closeStart.x) * step) / 24,
+        closeStart.y + ((closeEnd.y - closeStart.y) * step) / 24,
+      );
+      await page.waitForTimeout(10);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(500);
   }
-  await page.mouse.up();
-  await page.waitForTimeout(500);
 }
 
 report.afterSwipeClose = await page.evaluate(() => ({
@@ -251,13 +365,17 @@ report.afterSwipeClose = await page.evaluate(() => ({
 await page.screenshot({ path: `${outputDir}/06-cava-off.png` });
 
 if (cavaPoints) {
-  const { left, right } = cavaPoints;
+  const { left } = cavaPoints;
+  const openEnd = {
+    x: 1840,
+    y: Math.max(120, left.y - 160),
+  };
   await page.mouse.move(left.x, left.y);
   await page.mouse.down();
   for (let step = 1; step <= 24; step += 1) {
     await page.mouse.move(
-      left.x + ((right.x - left.x) * step) / 24,
-      left.y + ((right.y - left.y) * step) / 24,
+      left.x + ((openEnd.x - left.x) * step) / 24,
+      left.y + ((openEnd.y - left.y) * step) / 24,
     );
     await page.waitForTimeout(10);
   }
@@ -291,10 +409,22 @@ if (cavaPoints) {
   const beforeScrollTop = await page.locator(".lyrics-scroll").evaluate((element) => element.scrollTop);
   await page.mouse.move(cavaPoints.right.x, cavaPoints.right.y);
   await page.mouse.wheel(0, 320);
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(60);
+  const duringScrollHover = await page.evaluate(() => ({
+    viewClass: document.querySelector(".lyrics-view")?.className,
+    lyricPointerEvents: getComputedStyle(document.querySelector(".lyric-lines")).pointerEvents,
+  }));
+  await page.waitForFunction(
+    () => !document.querySelector(".lyrics-view")?.classList.contains("is-scrolling"),
+    { timeout: 2000 },
+  );
   const afterScrollProfile = await barProfile();
+  const afterScrollHover = await page.evaluate(() => ({
+    viewClass: document.querySelector(".lyrics-view")?.className,
+    lyricPointerEvents: getComputedStyle(document.querySelector(".lyric-lines")).pointerEvents,
+  }));
   report.cavaDuringScroll = await page.evaluate(
-    ({ beforeTop, beforeSignature, afterSignature }) => {
+    ({ beforeTop, beforeSignature, afterSignature, duringHover, afterHover }) => {
       const surface = document.querySelector(".cava-surface");
       const stage = document.querySelector(".cava-stage");
       return {
@@ -306,12 +436,16 @@ if (cavaPoints) {
         surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
         surfaceZ: surface ? getComputedStyle(surface).zIndex : null,
         lyricsZ: getComputedStyle(document.querySelector(".lyrics-scroll-shell")).zIndex,
+        duringHover,
+        afterHover,
       };
     },
     {
       beforeTop: beforeScrollTop,
       beforeSignature: beforeScrollProfile.leftSignature,
       afterSignature: afterScrollProfile.leftSignature,
+      duringHover: duringScrollHover,
+      afterHover: afterScrollHover,
     },
   );
 }

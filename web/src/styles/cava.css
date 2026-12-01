@@ -1,10 +1,10 @@
 .cava-surface {
   position: absolute;
-  bottom: -5%;
+  bottom: -55%;
   left: -31%;
   z-index: 2;
   width: 162%;
-  height: clamp(205px, 42vh, 380px);
+  height: 150vh;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -29,30 +29,6 @@
   opacity: 0;
 }
 
-.cava-blur {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 70%, rgb(var(--accent-rgb) / 0.09), transparent 62%),
-    linear-gradient(180deg, rgb(7 10 12 / 0.18), rgb(7 10 12 / 0.06));
-  mask-image: linear-gradient(
-    180deg,
-    transparent 4%,
-    #000 25%,
-    #000 76%,
-    transparent 96%
-  );
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 4%,
-    #000 25%,
-    #000 76%,
-    transparent 96%
-  );
-}
-
 .cava-bars {
   position: absolute;
   inset: 0;
@@ -62,32 +38,15 @@
 
 .cava-bar {
   position: absolute;
-  bottom: 26%;
-  height: 62%;
+  bottom: 0;
+  height: 100%;
   min-width: 3px;
   border-radius: 4px 4px 1px 1px;
   opacity: 0.94;
   backface-visibility: hidden;
-  transform: scaleY(0.035);
+  transform: scaleY(0);
   transform-origin: 50% 100%;
   will-change: transform;
-}
-
-.cava-baseline {
-  position: absolute;
-  right: 0;
-  bottom: 26%;
-  left: 0;
-  z-index: 2;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    rgb(var(--secondary-rgb) / 0),
-    rgb(var(--secondary-rgb) / 0.24) 34%,
-    rgb(var(--accent-rgb) / 0.32) 65%,
-    rgb(var(--accent-rgb) / 0)
-  );
 }
 
 .cava-glow {
@@ -98,6 +57,7 @@
   background:
     radial-gradient(ellipse at 48% 74%, rgb(var(--accent-rgb) / 0.13), transparent 57%),
     radial-gradient(ellipse at 72% 70%, rgb(var(--secondary-rgb) / 0.08), transparent 46%);
+  transition: opacity 280ms var(--ease-out);
 }
 
 .cava-reflection {
@@ -110,6 +70,7 @@
   pointer-events: none;
   opacity: 0.3;
   background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.09), transparent 78%);
+  transition: opacity 280ms var(--ease-out);
 }
 
 .cava-origin {
@@ -204,8 +165,6 @@
   .cava-surface {
     left: -48%;
     width: 196%;
-    height: 230px;
-    bottom: 1%;
   }
 
   .cava-return-hint {
