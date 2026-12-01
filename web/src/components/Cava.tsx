@@ -8,6 +8,7 @@ interface CavaProps {
   accent: RGB;
   secondary: RGB;
   enabled: boolean;
+  suspended: boolean;
   onEnabledChange: (enabled: boolean) => void;
 }
 
@@ -35,6 +36,7 @@ const BAR_COUNT_DESKTOP = 72;
 const BAR_COUNT_MOBILE = 44;
 const SWIPE_THRESHOLD = 0.86;
 const CAVA_ANGLE = 17;
+const FRAME_INTERVAL_MS = 40;
 
 export function Cava({
   analyser,
@@ -43,6 +45,7 @@ export function Cava({
   accent,
   secondary,
   enabled,
+  suspended,
   onEnabledChange,
 }: CavaProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -80,10 +83,12 @@ export function Cava({
     let frequencyData: Uint8Array<ArrayBuffer> | null = null;
     let lastFrame = 0;
     let cancelled = false;
+    let cssWidth = Math.max(canvas.clientWidth, 1);
+    let cssHeight = Math.max(canvas.clientHeight, 1);
 
     const draw = (now: number, advance: boolean) => {
-      const width = Math.max(canvas.clientWidth, 1);
-      const height = Math.max(canvas.clientHeight, 1);
+      const width = cssWidth;
+      const height = cssHeight;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const pixelWidth = Math.round(width * ratio);
       const pixelHeight = Math.round(height * ratio);
@@ -205,13 +210,13 @@ export function Cava({
     };
 
     drawRef.current = () => draw(performance.now(), false);
-    const shouldAnimate = enabled && playing && Boolean(analyser) && !reducedMotion;
+    const shouldAnimate = enabled && !suspended && playing && Boolean(analyser) && !reducedMotion;
 
     const loop = (now: number) => {
       if (cancelled) {
         return;
       }
-      if (now - lastFrame >= 33) {
+      if (now - lastFrame >= FRAME_INTERVAL_MS) {
         draw(now, true);
       }
       frame = window.requestAnimationFrame(loop);
@@ -223,16 +228,25 @@ export function Cava({
       draw(performance.now(), false);
     }
 
-    const onResize = () => drawRef.current();
-    window.addEventListener("resize", onResize);
+    const observer = new ResizeObserver((entries) => {
+      const size = entries[0]?.contentRect;
+      if (!size || size.width <= 0 || size.height <= 0) {
+        return;
+      }
+      cssWidth = size.width;
+      cssHeight = size.height;
+      draw(performance.now(), false);
+    });
+    observer.observe(canvas);
+
     return () => {
       cancelled = true;
       if (frame) {
         window.cancelAnimationFrame(frame);
       }
-      window.removeEventListener("resize", onResize);
+      observer.disconnect();
     };
-  }, [accent, analyser, enabled, playing, secondary, trackId]);
+  }, [accent, analyser, enabled, playing, secondary, suspended, trackId]);
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -365,20 +379,14 @@ export function Cava({
   return (
     <div
       ref={surfaceRef}
-      className={`cava-surface ${enabled ? "is-on" : "is-off"} ${holding ? "is-cava-holding" : ""} ${dragging ? "is-cava-dragging" : ""}`}
+      className={`cava-surface ${enabled ? "is-on" : "is-off"} ${suspended ? "is-suspended" : ""} ${holding ? "is-cava-holding" : ""} ${dragging ? "is-cava-dragging" : ""}`}
       data-cava-enabled={enabled ? "true" : "false"}
+      data-cava-suspended={suspended ? "true" : "false"}
       aria-hidden="true"
       onPointerDown={onPointerDown}
     >
       <div className="cava-stage">
-        <div
-          className="cava-blur cava-blur-soft"
-          style={{ backdropFilter: "blur(2px) saturate(0.9) brightness(0.82)" }}
-        />
-        <div
-          className="cava-blur cava-blur-deep"
-          style={{ backdropFilter: "blur(7px) saturate(0.8) brightness(0.72)" }}
-        />
+        <div className="cava-blur" />
         <div className="cava-glow" />
         <canvas ref={canvasRef} />
         <div className="cava-reflection" />

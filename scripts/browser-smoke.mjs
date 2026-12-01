@@ -98,7 +98,7 @@ report.lyrics = await page.evaluate(() => {
     }
   }
   const surface = document.querySelector(".cava-surface");
-  const blur = document.querySelector(".cava-blur-deep");
+  const blur = document.querySelector(".cava-blur");
   return {
     title: document.querySelector(".lyrics-meta h1")?.innerText,
     lyricCount: document.querySelectorAll(".lyric-line").length,
@@ -262,6 +262,27 @@ report.cavaOutsideGesture = await page.evaluate(() => ({
   selection: window.getSelection()?.toString() || "",
 }));
 await page.mouse.up();
+
+const scrollBox = await page.locator(".lyrics-scroll").boundingBox();
+if (scrollBox) {
+  await page.mouse.move(
+    scrollBox.x + scrollBox.width * 0.5,
+    scrollBox.y + scrollBox.height * 0.5,
+  );
+  await page.mouse.wheel(0, 320);
+  await page.waitForTimeout(60);
+  report.manualScroll = await page.evaluate(() => ({
+    viewClass: document.querySelector(".lyrics-view")?.className,
+    cavaSuspended: document.querySelector(".cava-surface")?.dataset.cavaSuspended,
+    backdrop: getComputedStyle(document.querySelector(".cava-blur")).backdropFilter,
+  }));
+  await page.waitForTimeout(260);
+  report.manualScrollRestored = await page.evaluate(() => ({
+    viewClass: document.querySelector(".lyrics-view")?.className,
+    cavaSuspended: document.querySelector(".cava-surface")?.dataset.cavaSuspended,
+    backdrop: getComputedStyle(document.querySelector(".cava-blur")).backdropFilter,
+  }));
+}
 
 await page.locator(".transport-skip").nth(1).click();
 await page.waitForTimeout(250);

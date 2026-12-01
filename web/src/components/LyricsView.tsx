@@ -38,8 +38,54 @@ export function LyricsView({
 }: LyricsViewProps) {
   const [retryToken, setRetryToken] = useState(0);
   const [lyrics, setLyrics] = useState<LyricState>(() => initialLyricState(track));
+  const [manualScrolling, setManualScrolling] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const pauseAutoScrollUntilRef = useRef(0);
+  const manualScrollRef = useRef(false);
+  const scrollIdleTimerRef = useRef(0);
+
+  const holdManualScroll = () => {
+    window.clearTimeout(scrollIdleTimerRef.current);
+    scrollIdleTimerRef.current = window.setTimeout(() => {
+      manualScrollRef.current = false;
+      setManualScrolling(false);
+    }, 160);
+  };
+
+  const beginManualScroll = () => {
+    pauseAutoScrollUntilRef.current = Date.now() + 4500;
+    if (!manualScrollRef.current) {
+      manualScrollRef.current = true;
+      setManualScrolling(true);
+    }
+    holdManualScroll();
+  };
+
+  const trackManualScroll = () => {
+    if (manualScrollRef.current) {
+      holdManualScroll();
+    }
+  };
+
+  const handleViewWheel = (event: WheelEvent) => {
+    const target = event.target as Element | null;
+    const scroller = scrollRef.current;
+    if (!target?.closest(".cava-surface") || !scroller) {
+      return;
+    }
+    beginManualScroll();
+    const multiplier =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? scroller.clientHeight
+          : 1;
+    scroller.scrollTop += event.deltaY * multiplier;
+  };
+
+  useEffect(() => {
+    return () => window.clearTimeout(scrollIdleTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,8 +154,9 @@ export function LyricsView({
 
   return (
     <section
-      className="lyrics-view"
+      className={`lyrics-view ${manualScrolling ? "is-manual-scrolling" : ""}`}
       aria-label={`${track.title} 的歌词`}
+      onWheel={handleViewWheel}
     >
       <div className="lyrics-ambient" style={{ backgroundImage: `url("${cover}")` }} aria-hidden="true" />
       <div className="lyrics-veil" aria-hidden="true" />
@@ -136,64 +183,68 @@ export function LyricsView({
         </div>
       </div>
 
-      <div
-        className={`lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
-        ref={scrollRef}
-        onWheel={() => {
-          pauseAutoScrollUntilRef.current = Date.now() + 4500;
-        }}
-      >
-        <div className="lyrics-spacer" aria-hidden="true" />
-        {visibleLyrics.loading ? (
-          <div className="lyrics-loading" role="status">
-            <span />
-            <span />
-            <span />
-          </div>
-        ) : visibleLyrics.error ? (
-          <div className="lyrics-empty" role="alert">
-            <MusicNoteIcon size={28} />
-            <h2>歌词没有抵达</h2>
-            <p>{visibleLyrics.error}</p>
-            <button type="button" data-gesture-ignore onClick={() => setRetryToken((value) => value + 1)}>
-              重新加载
-            </button>
-          </div>
-        ) : hasLines ? (
-          <div className="lyric-lines">
-            {visibleLyrics.document?.lines.map((line, index) => {
-              const active = synced && index === activeIndex;
-              return (
-                <button
-                  key={line.id}
-                  type="button"
-                  className={`lyric-line ${active ? "is-active" : ""}`}
-                  data-lyric-index={index}
-                  disabled={!synced}
-                  onClick={() => {
-                    if (synced && line.time >= 0) {
-                      onSeek(line.time);
-                    }
-                  }}
-                >
-                  <span className="lyric-text">{line.text}</span>
-                  {line.translation ? <span className="lyric-translation">{line.translation}</span> : null}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="lyrics-empty">
-            <div className="instrumental-mark" aria-hidden="true">
+      <div className="lyrics-scroll-shell">
+        <div
+          className={`lyrics-scroll ${synced ? "is-synced" : "is-unsynced"}`}
+          ref={scrollRef}
+          onWheel={beginManualScroll}
+          onTouchMove={beginManualScroll}
+          onScroll={trackManualScroll}
+        >
+          <div className="lyrics-spacer" aria-hidden="true" />
+          {visibleLyrics.loading ? (
+            <div className="lyrics-loading" role="status">
               <span />
               <span />
               <span />
             </div>
-            <h2>让音乐自己说话</h2>
-            <p>这首歌没有内嵌 LRC 歌词。CAVA 仍会随声音呼吸。</p>
-          </div>
-        )}
-        <div className="lyrics-spacer is-tail" aria-hidden="true" />
+          ) : visibleLyrics.error ? (
+            <div className="lyrics-empty" role="alert">
+              <MusicNoteIcon size={28} />
+              <h2>歌词没有抵达</h2>
+              <p>{visibleLyrics.error}</p>
+              <button type="button" data-gesture-ignore onClick={() => setRetryToken((value) => value + 1)}>
+                重新加载
+              </button>
+            </div>
+          ) : hasLines ? (
+            <div className="lyric-lines">
+              {visibleLyrics.document?.lines.map((line, index) => {
+                const active = synced && index === activeIndex;
+                return (
+                  <button
+                    key={line.id}
+                    type="button"
+                    className={`lyric-line ${active ? "is-active" : ""}`}
+                    data-lyric-index={index}
+                    disabled={!synced}
+                    onClick={() => {
+                      if (synced && line.time >= 0) {
+                        onSeek(line.time);
+                      }
+                    }}
+                  >
+                    <span className="lyric-text">{line.text}</span>
+                    {line.translation ? <span className="lyric-translation">{line.translation}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="lyrics-empty">
+              <div className="instrumental-mark" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <h2>让音乐自己说话</h2>
+              <p>这首歌没有内嵌 LRC 歌词。CAVA 仍会随声音呼吸。</p>
+            </div>
+          )}
+          <div className="lyrics-spacer is-tail" aria-hidden="true" />
+        </div>
+        <div className="lyrics-scroll-fade is-top" aria-hidden="true" />
+        <div className="lyrics-scroll-fade is-bottom" aria-hidden="true" />
       </div>
 
       <Cava
@@ -203,6 +254,7 @@ export function LyricsView({
         accent={theme.accent}
         secondary={theme.secondary}
         enabled={cavaEnabled}
+        suspended={manualScrolling}
         onEnabledChange={onCavaChange}
       />
 

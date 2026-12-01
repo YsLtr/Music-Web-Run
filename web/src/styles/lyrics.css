@@ -147,10 +147,20 @@
   letter-spacing: 0.08em;
 }
 
-.lyrics-scroll {
+.lyrics-scroll-shell {
   position: relative;
   z-index: 3;
+  display: flex;
   flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.lyrics-scroll {
+  position: relative;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   padding:
     0
@@ -161,11 +171,30 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  mask-image: linear-gradient(180deg, transparent 0, #000 6%, #000 88%, transparent 100%);
+  contain: layout paint style;
 }
 
 .lyrics-scroll::-webkit-scrollbar {
   display: none;
+}
+
+.lyrics-scroll-fade {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: clamp(28px, 5vh, 54px);
+  pointer-events: none;
+}
+
+.lyrics-scroll-fade.is-top {
+  top: 0;
+  background: linear-gradient(180deg, rgb(9 11 13 / 0.9), rgb(9 11 13 / 0));
+}
+
+.lyrics-scroll-fade.is-bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, rgb(9 11 13 / 0.9), rgb(9 11 13 / 0));
 }
 
 .lyrics-spacer {
