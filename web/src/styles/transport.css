@@ -142,94 +142,43 @@
   display: none;
 }
 
+.rail-vinyl:disabled {
+  opacity: 0.45;
+}
+
 .rail-vinyl-record {
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  overflow: hidden;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 50%;
-  background:
-    repeating-radial-gradient(circle at 50% 50%, #080a0c 0 2px, #111417 2.7px, #080a0c 3.5px, #0e1113 4.5px);
-  box-shadow:
-    0 7px 20px rgb(0 0 0 / 0.42),
-    inset 0 0 0 1px rgb(255 255 255 / 0.03),
-    inset 0 0 16px rgb(0 0 0 / 0.62);
-  animation: vinyl-spin 17s linear infinite;
-  animation-play-state: paused;
 }
 
-.rail-vinyl.is-playing .rail-vinyl-record {
+.rail-vinyl-record.vinyl-record {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow:
+    0 4px 12px rgb(0 0 0 / 0.42),
+    inset 0 0 12px rgb(0 0 0 / 0.6);
+}
+
+.rail-vinyl.is-playing .vinyl-record {
   animation-play-state: running;
 }
 
-.rail-vinyl.is-lyrics .rail-vinyl-record {
-  border-color: rgb(var(--accent-rgb) / 0.46);
+.rail-vinyl .vinyl-hole {
+  width: 6px;
+  height: 6px;
   box-shadow:
-    0 7px 20px rgb(0 0 0 / 0.42),
-    0 0 0 3px rgb(var(--accent-rgb) / 0.05),
-    0 0 20px rgb(var(--accent-rgb) / 0.16),
-    inset 0 0 16px rgb(0 0 0 / 0.6);
-}
-
-.rail-vinyl-cover {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.8;
-  filter: saturate(1.02) contrast(1.03) brightness(0.84);
-}
-
-.rail-vinyl-grooves {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      circle at 50% 50%,
-      transparent 0 14%,
-      rgb(0 0 0 / 0.1) 22%,
-      rgb(0 0 0 / 0.34) 48%,
-      rgb(255 255 255 / 0.03) 65%,
-      rgb(0 0 0 / 0.38) 100%
-    ),
-    repeating-radial-gradient(
-      circle at 50% 50%,
-      transparent 0 2px,
-      rgb(0 0 0 / 0.24) 2.3px,
-      transparent 2.9px
-    );
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.035);
-}
-
-.rail-vinyl-hole {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 7px;
-  height: 7px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  border-radius: 50%;
-  background: #080a0c;
-  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.26);
-  transform: translate(-50%, -50%);
+    0 0 0 2px rgb(0 0 0 / 0.28),
+    0 0 6px rgb(0 0 0 / 0.76);
 }
 
 .rail-vinyl-record.is-empty {
   display: grid;
   place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 50%;
   color: var(--muted);
-  background:
-    repeating-radial-gradient(circle at 50% 50%, transparent 0 3px, rgb(255 255 255 / 0.03) 4px, transparent 5px),
-    var(--bg-2);
-  animation: none;
-}
-
-.rail-vinyl:disabled {
-  opacity: 0.45;
+  background: var(--bg-2);
 }
 
 .vertical-progress {
@@ -340,9 +289,10 @@
   top: 50%;
   bottom: auto;
   left: 0;
+  width: 0;
+  height: 3px;
   min-width: 2px;
   min-height: 0;
-  height: 3px;
   border-radius: 3px;
   transform: translateY(-50%);
   transition: width 130ms linear;
@@ -570,17 +520,13 @@
 @media (max-width: 760px) and (orientation: portrait) {
   .app-shell.is-portrait-mobile .transport-rail {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 52px minmax(0, 1fr) 52px;
     grid-template-rows: auto auto;
     align-items: stretch;
     gap: 8px;
     padding: 8px 14px calc(9px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--line);
     border-right: 0;
-    background:
-      radial-gradient(circle at 50% 130%, rgb(var(--accent-rgb) / 0.09), transparent 42%),
-      linear-gradient(180deg, rgb(17 20 22 / 0.94), rgb(10 12 14 / 0.98));
-    backdrop-filter: blur(18px);
   }
 
   .app-shell.is-portrait-mobile .transport-rail::after {
@@ -588,6 +534,8 @@
   }
 
   .app-shell.is-portrait-mobile .rail-controls {
+    grid-column: 2;
+    grid-row: 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -616,18 +564,18 @@
   }
 
   .app-shell.is-portrait-mobile .rail-scrub {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
+    display: contents;
   }
 
   .app-shell.is-portrait-mobile .rail-vinyl {
+    grid-column: 1;
+    grid-row: 1;
     display: grid;
     place-items: center;
-    flex: 0 0 52px;
     width: 52px;
     height: 52px;
+    align-self: center;
+    justify-self: start;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -635,6 +583,8 @@
   }
 
   .app-shell.is-portrait-mobile .rail-scrub-main {
+    grid-column: 1 / -1;
+    grid-row: 2;
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;

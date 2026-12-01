@@ -69,14 +69,17 @@ export function TransportRail({
           title={view === "lyrics" ? "返回唱片库" : "查看歌词"}
         >
           {currentTrack ? (
-            <span className="rail-vinyl-record">
-              <CoverArt track={currentTrack} size="thumb" className="rail-vinyl-cover" />
-              <span className="rail-vinyl-grooves" aria-hidden="true" />
-              <span className="rail-vinyl-hole" aria-hidden="true" />
+            <span className="rail-vinyl-record vinyl-record">
+              <span className="vinyl-picture">
+                <CoverArt track={currentTrack} size="thumb" eager className="vinyl-cover" />
+              </span>
+              <span className="vinyl-grooves" aria-hidden="true" />
+              <span className="vinyl-sheen" aria-hidden="true" />
+              <span className="vinyl-hole" aria-hidden="true" />
             </span>
           ) : (
             <span className="rail-vinyl-record is-empty" aria-hidden="true">
-              <MusicNoteIcon size={18} />
+              <MusicNoteIcon size={16} />
             </span>
           )}
         </button>
@@ -86,6 +89,7 @@ export function TransportRail({
             <span>{currentTrack ? formatTime(currentTime) : "0:00"}</span>
             <span>{currentTrack && duration > 0 ? formatTime(duration) : "--:--"}</span>
           </div>
+
           <RailProgress
             currentTime={currentTime}
             duration={duration}

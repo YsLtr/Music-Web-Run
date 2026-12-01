@@ -307,9 +307,10 @@ function scrollLyricLineToPlayhead(
   const containerRect = container.getBoundingClientRect();
   const vinylRect =
     document.querySelector<HTMLElement>(".vinyl-float")?.getBoundingClientRect();
-  const playheadY = vinylRect
-    ? vinylRect.top + vinylRect.height / 2
-    : containerRect.top + containerRect.height * 0.44;
+  const playheadY =
+    vinylRect && vinylRect.width > 0 && vinylRect.height > 0
+      ? vinylRect.top + vinylRect.height / 2
+      : containerRect.top + (containerRect.height * 3) / 7;
   const target =
     line.offsetTop + line.offsetHeight / 2 - (playheadY - containerRect.top);
   const maxScroll = container.scrollHeight - container.clientHeight;

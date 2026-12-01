@@ -5,13 +5,11 @@ interface CavaProps {
   analyser: AnalyserNode | null;
   playing: boolean;
   orbital: boolean;
-  compact: boolean;
 }
 
 const FLOOR_BAR_COUNT = 24;
 const ORBIT_BAR_COUNT = 32;
-const COMPACT_BAR_COUNT = 48;
-const MAX_BAR_COUNT = Math.max(FLOOR_BAR_COUNT, ORBIT_BAR_COUNT, COMPACT_BAR_COUNT);
+const MAX_BAR_COUNT = Math.max(FLOOR_BAR_COUNT, ORBIT_BAR_COUNT);
 const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 55;
@@ -22,8 +20,8 @@ const SILENCE_LEVEL = 0.006;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
 
-export function Cava({ analyser, playing, orbital, compact }: CavaProps) {
-  const barCount = orbital ? ORBIT_BAR_COUNT : compact ? COMPACT_BAR_COUNT : FLOOR_BAR_COUNT;
+export function Cava({ analyser, playing, orbital }: CavaProps) {
+  const barCount = orbital ? ORBIT_BAR_COUNT : FLOOR_BAR_COUNT;
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const levelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const activityRef = useRef(0);
@@ -163,14 +161,14 @@ export function Cava({ analyser, playing, orbital, compact }: CavaProps) {
     <div
       className={`cava-surface ${playing ? "is-playing" : ""} ${orbital ? "is-orbital" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
-      data-cava-layout={orbital ? "orbit" : compact ? "column" : "floor"}
+      data-cava-layout={orbital ? "orbit" : "floor"}
       data-cava-count={barCount}
       data-cava-angle="17"
       data-cava-render="flat-backdrop-brightness"
       aria-hidden="true"
     >
       <div className="cava-stage">
-        <div className="cava-bars" key={orbital ? "orbit" : compact ? "column" : "floor"}>
+        <div className="cava-bars" key={orbital ? "orbit" : "floor"}>
           {bars}
         </div>
       </div>
