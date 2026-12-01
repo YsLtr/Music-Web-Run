@@ -110,7 +110,9 @@ try {
       cavaMasks: document.querySelectorAll(".cava-blur, .cava-glow, .cava-reflection").length,
       cavaRender: cava?.dataset.cavaRender,
       cavaTransform: cava ? getComputedStyle(cava).transform : null,
+      cavaMixBlendMode: cava ? getComputedStyle(cava).mixBlendMode : null,
       cavaBarFilter: firstBar ? getComputedStyle(firstBar).filter : null,
+      cavaBarBackgroundColor: firstBar ? getComputedStyle(firstBar).backgroundColor : null,
       cavaBarBackground: firstBar ? getComputedStyle(firstBar).backgroundImage : null,
       cavaBarHasInlineBackground: [...document.querySelectorAll(".cava-bar")].some(
         (bar) => Boolean(bar.style.backgroundImage),
@@ -138,19 +140,29 @@ try {
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
   assert.equal(report.library.cavaHints, 0, "不应保留 CAVA 标记或说明");
   assert.equal(report.library.cavaMasks, 0, "不应保留 CAVA 模糊遮罩");
-  assert.equal(report.library.cavaRender, "flat-offset", "CAVA 应使用平面中性叠层渲染");
+  assert.equal(
+    report.library.cavaRender,
+    "flat-backdrop-saturation",
+    "CAVA 应使用平面背景增色渲染",
+  );
   assert.match(report.library.cavaTransform, /^matrix\(/, "CAVA 应为平面 2D 变换");
+  assert.equal(
+    report.library.cavaMixBlendMode,
+    "saturation",
+    "CAVA 应仅增强下方背景的饱和度",
+  );
   assert.equal(report.library.cavaBarFilter, "none", "CAVA 柱条不应额外使用滤镜");
   assert.doesNotMatch(
     report.library.cavaBarBackground,
     /rgba\((?:255, 82, 116|72, 203, 255)/,
     "CAVA 柱条不应再包含红青色散",
   );
-  assert.match(
-    report.library.cavaBarBackground,
-    /rgba\(126, 210, 230, 0\.58\) 100%/,
-    "CAVA 柱条底部应增强固定冷色",
+  assert.equal(
+    report.library.cavaBarBackgroundColor,
+    "rgba(126, 210, 230, 0.55)",
+    "CAVA 柱条应使用统一半透明背景色",
   );
+  assert.equal(report.library.cavaBarBackground, "none", "CAVA 柱条不应再使用上下渐变");
   assert.equal(
     report.library.cavaBarHasInlineBackground,
     false,
