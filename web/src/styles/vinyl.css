@@ -7,12 +7,7 @@
   aspect-ratio: 1;
   pointer-events: none;
   transform: translate(-60%, -50%);
-  transition: transform 360ms var(--ease-out);
   animation: vinyl-emerge 640ms var(--ease-out) both;
-}
-
-.app-shell:not(.is-lyrics-mode) .vinyl-float {
-  transform: translate(-50%, -50%);
 }
 
 .vinyl-button {

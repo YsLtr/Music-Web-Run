@@ -52,7 +52,7 @@ export function LibraryView({
           <p>
             {hasTracks ? (
               <>
-                共 {tracks.length} 首 · {formatBytes(totalBytes)} · 本地曲库 / 内嵌封面与 LRC
+                共 {tracks.length} 首 · {formatBytes(totalBytes)}
               </>
             ) : (
               "等待音乐目录写入第一首歌曲"

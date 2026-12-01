@@ -91,8 +91,11 @@ try {
     const atmosphere = document.querySelector(".app-atmosphere");
     const cava = document.querySelector(".cava-surface");
     const rows = document.querySelectorAll(".track-row");
+    const firstRow = rows[0];
+    const underline = firstRow ? getComputedStyle(firstRow, "::after") : null;
     return {
       rowCount: rows.length,
+      summary: document.querySelector(".library-heading p")?.innerText.replace(/\s+/g, " ").trim(),
       hasGlobalHeader: Boolean(document.querySelector("main > header")),
       listHeaderCount: document.querySelectorAll(".track-list-head").length,
       subtitlesRepeatAlbum: [...rows].some((row) => {
@@ -100,6 +103,9 @@ try {
         const album = row.querySelector(".track-album")?.textContent?.trim() || "";
         return album.length > 0 && album !== "—" && subtitle.includes(album);
       }),
+      rowUnderlineWidth: underline ? Number.parseFloat(underline.width) : null,
+      rowWidth: firstRow?.getBoundingClientRect().width ?? null,
+      rowBorderBottomColor: firstRow ? getComputedStyle(firstRow).borderBottomColor : null,
       accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
       cavaCount: document.querySelectorAll(".cava-bar").length,
       cavaParent: cava?.parentElement?.className,
@@ -119,9 +125,15 @@ try {
   report.libraryHeader = await headerSnapshot(".library-heading");
 
   assert.ok(report.library.rowCount > 0, "曲库列表应有歌曲");
+  assert.match(report.library.summary, /^共 \d+ 首 · .+$/u, "列表摘要应只保留歌曲数与曲库大小");
+  assert.doesNotMatch(report.library.summary, /本地曲库|内嵌封面|LRC/u, "列表摘要不应包含冗余说明");
   assert.equal(report.library.hasGlobalHeader, false, "全局头组件应已删除");
   assert.equal(report.library.listHeaderCount, 0, "音乐列表列头应已删除");
   assert.equal(report.library.subtitlesRepeatAlbum, false, "曲目副标题不应重复显示专辑名");
+  assert.ok(
+    report.library.rowUnderlineWidth < report.library.rowWidth * 0.2,
+    "每行底衬应为短横线而非整行分隔线",
+  );
   assert.equal(report.library.cavaCount, 24, "CAVA 应保持 24 个轻量柱条");
   assert.match(report.library.cavaParent, /app-shell/, "CAVA 应挂载在全局应用层");
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
@@ -240,8 +252,8 @@ try {
     "CAVA 应提高透明度",
   );
   assert.ok(
-    Math.abs(report.libraryPlaying.vinylVisibleRatio - 0.5) < 0.02,
-    "主界面唱片露出比例应为 1/2",
+    Math.abs(report.libraryPlaying.vinylVisibleRatio - 0.4) < 0.02,
+    "音乐列表唱片应与歌词页一致，露出 2/5",
   );
   assert.notEqual(signatureBefore, signatureAfter, "播放时 CAVA 应随实际声音变化");
 
@@ -257,6 +269,12 @@ try {
     const bars = [...document.querySelectorAll(".cava-bar")];
     const rects = bars.map((bar) => bar.getBoundingClientRect());
     const scrollShell = document.querySelector(".lyrics-scroll-shell");
+    const main = document.querySelector(".main-stage")?.getBoundingClientRect();
+    const vinyl = document.querySelector(".vinyl-button")?.getBoundingClientRect();
+    const vinylVisibleWidth =
+      vinyl && main
+        ? Math.max(0, Math.min(vinyl.right, innerWidth) - Math.max(vinyl.left, main.left))
+        : 0;
     return {
       title: document.querySelector(".lyrics-meta h1")?.innerText,
       lyricCount: document.querySelectorAll(".lyric-line").length,
@@ -275,6 +293,9 @@ try {
       surfacePointerEvents: surface ? getComputedStyle(surface).pointerEvents : null,
       canvasCount: document.querySelectorAll("canvas").length,
       vinylLabels: document.querySelector(".vinyl-button")?.innerText || "",
+      vinyl: vinyl?.toJSON(),
+      vinylVisibleRatio:
+        vinyl && vinyl.width > 0 ? vinylVisibleWidth / vinyl.width : null,
       lyricUserSelect: document.querySelector(".lyric-line")
         ? getComputedStyle(document.querySelector(".lyric-line")).userSelect
         : null,
@@ -304,6 +325,16 @@ try {
   assert.equal(report.lyrics.cavaMasks, 0, "歌词页不应显示 CAVA 模糊遮罩");
   assert.equal(report.lyrics.canvasCount, 0, "歌词页不应出现 Canvas");
   assert.equal(report.lyrics.vinylLabels, "", "唱片上不应保留额外文字");
+  assert.ok(
+    Math.abs(report.libraryPlaying.vinylVisibleRatio - report.lyrics.vinylVisibleRatio) < 0.01,
+    "列表与歌词页的唱片露出比例应一致",
+  );
+  assert.ok(
+    Math.abs(report.libraryPlaying.vinyl.x - report.lyrics.vinyl.x) < 1 &&
+      Math.abs(report.libraryPlaying.vinyl.y - report.lyrics.vinyl.y) < 1 &&
+      Math.abs(report.libraryPlaying.vinyl.width - report.lyrics.vinyl.width) < 1,
+    "切换列表与歌词时唱片位置和尺寸不应变化",
+  );
   assert.equal(report.lyrics.lyricUserSelect, "none", "歌词文字不可选中");
   assert.equal(report.lyrics.topFadeLayers, 0, "歌词头部与滚动区之间不应保留阴影层");
   assert.ok(Number(report.lyrics.lyricsZ) > Number(report.lyrics.cavaZ), "CAVA 应位于歌词后方");

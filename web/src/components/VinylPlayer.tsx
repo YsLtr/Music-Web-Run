@@ -29,8 +29,7 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       const mainBounds = main.getBoundingClientRect();
       const size = Math.min((progressBounds.height * 2) / 3, mainBounds.width * 0.56);
       app.style.setProperty("--vinyl-size", `${size}px`);
-      app.style.setProperty("--vinyl-main-visible", `${size / 2}px`);
-      app.style.setProperty("--vinyl-lyrics-visible", `${size * 0.4}px`);
+      app.style.setProperty("--vinyl-visible", `${size * 0.4}px`);
       app.style.setProperty("--vinyl-center-y", `${progressBounds.top + progressBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-rail-edge", `${railBounds.right - appBounds.left}px`);
     };
@@ -45,7 +44,7 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       window.cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", updateGeometry);
-      for (const property of ["--vinyl-size", "--vinyl-main-visible", "--vinyl-lyrics-visible", "--vinyl-center-y", "--vinyl-rail-edge"]) {
+      for (const property of ["--vinyl-size", "--vinyl-visible", "--vinyl-center-y", "--vinyl-rail-edge"]) {
         app.style.removeProperty(property);
       }
     };
