@@ -168,7 +168,9 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
       aria-hidden="true"
     >
       <div className="cava-stage">
-        <div className="cava-bars">{bars}</div>
+        <div className="cava-bars" key={orbital ? "orbit" : "floor"}>
+          {bars}
+        </div>
       </div>
     </div>
   );
