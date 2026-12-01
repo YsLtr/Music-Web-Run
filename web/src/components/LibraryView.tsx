@@ -1,8 +1,13 @@
-import { useMemo, useState } from "preact/hooks";
+import type { CSSProperties } from "preact";
+import { useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
 import { MusicNoteIcon, PlayIcon, SearchIcon, SparkIcon } from "./Icons";
+
+const SWIPE_COMMIT = 54;
+const SWIPE_LIMIT = 108;
+const SWIPE_RESIST = 34;
 
 interface LibraryViewProps {
   tracks: Track[];
@@ -11,7 +16,11 @@ interface LibraryViewProps {
   isPlaying: boolean;
   loading: boolean;
   error: string | null;
+  playlist: string[];
   onSelect: (index: number) => void;
+  onPlayPlaylist: () => void;
+  onAddToPlaylist: (trackId: string) => void;
+  onRemoveFromPlaylist: (trackId: string) => void;
   onReload: () => void;
 }
 export function LibraryView({
@@ -21,7 +30,11 @@ export function LibraryView({
   isPlaying,
   loading,
   error,
+  playlist,
   onSelect,
+  onPlayPlaylist,
+  onAddToPlaylist,
+  onRemoveFromPlaylist,
   onReload,
 }: LibraryViewProps) {
   const [query, setQuery] = useState("");
@@ -36,6 +49,12 @@ export function LibraryView({
       return haystack.includes(needle);
     });
   }, [query, tracks]);
+
+  const playlistPositions = useMemo(() => {
+    const positions = new Map<string, number>();
+    playlist.forEach((trackId, index) => positions.set(trackId, index + 1));
+    return positions;
+  }, [playlist]);
 
   const hasTracks = tracks.length > 0;
   const hasResults = filtered.length > 0;
@@ -53,6 +72,7 @@ export function LibraryView({
             {hasTracks ? (
               <>
                 共 {tracks.length} 首 · {formatBytes(totalBytes)}
+                <span className="library-gesture-hint">左划加入列表 · 右划移出</span>
               </>
             ) : (
               "等待音乐目录写入第一首歌曲"
@@ -79,11 +99,13 @@ export function LibraryView({
           <button
             type="button"
             className="play-all"
-            onClick={() => filtered[0] && onSelect(filtered[0].index)}
-            disabled={!hasResults}
+            onClick={onPlayPlaylist}
+            disabled={playlist.length === 0}
+            title={playlist.length > 0 ? `按列表顺序播放 ${playlist.length} 首歌曲` : "左划歌曲加入播放列表"}
           >
             <PlayIcon size={16} />
-            播放全部
+            <span className="play-all-label">播放列表</span>
+            {playlist.length > 0 ? <span className="play-all-count">{playlist.length}</span> : null}
           </button>
         </div>
       </div>
@@ -124,7 +146,10 @@ export function LibraryView({
                   resultIndex={resultIndex}
                   active={index === currentIndex}
                   playing={isPlaying}
+                  playlistPosition={playlistPositions.get(track.id) ?? 0}
                   onSelect={onSelect}
+                  onAddToPlaylist={onAddToPlaylist}
+                  onRemoveFromPlaylist={onRemoveFromPlaylist}
                 />
               ))}
             </div>
@@ -141,48 +166,186 @@ interface TrackRowProps {
   resultIndex: number;
   active: boolean;
   playing: boolean;
+  playlistPosition: number;
   onSelect: (index: number) => void;
+  onAddToPlaylist: (trackId: string) => void;
+  onRemoveFromPlaylist: (trackId: string) => void;
 }
 
-function TrackRow({ track, index, resultIndex, active, playing, onSelect }: TrackRowProps) {
+function TrackRow({
+  track,
+  index,
+  resultIndex,
+  active,
+  playing,
+  playlistPosition,
+  onSelect,
+  onAddToPlaylist,
+  onRemoveFromPlaylist,
+}: TrackRowProps) {
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef(0);
+  const suppressClickRef = useRef(false);
+  const gestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    axis: "none" | "x" | "y";
+  } | null>(null);
+  const queued = playlistPosition > 0;
+
+  const resetGesture = () => {
+    gestureRef.current = null;
+    dragRef.current = 0;
+    setDragging(false);
+    setDragX(0);
+  };
+
+  const endGesture = (event: PointerEvent, commit: boolean) => {
+    const gesture = gestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) {
+      return;
+    }
+    const button = event.currentTarget as HTMLButtonElement;
+    if (button.hasPointerCapture(event.pointerId)) {
+      button.releasePointerCapture(event.pointerId);
+    }
+    const offset = dragRef.current;
+    const wasHorizontal = gesture.axis === "x";
+    resetGesture();
+    if (commit && wasHorizontal && Math.abs(offset) >= SWIPE_COMMIT) {
+      if (offset < 0 && !queued) {
+        onAddToPlaylist(track.id);
+      } else if (offset > 0 && queued) {
+        onRemoveFromPlaylist(track.id);
+      }
+    }
+    if (wasHorizontal) {
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 400);
+    }
+  };
+
   return (
-    <button
-      type="button"
-      className={`track-row ${active ? "is-active" : ""}`}
-      onClick={() => onSelect(index)}
-      aria-current={active ? "true" : undefined}
-      aria-label={`${active && playing ? "正在播放" : "播放"} ${track.title}${track.artist ? `，${track.artist}` : ""}`}
-    >
-      <span className="track-number">
-        {active ? (
-          <span className={`playing-bars ${playing ? "is-moving" : ""}`} aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-        ) : (
-          String(resultIndex + 1).padStart(2, "0")
-        )}
+    <div className={`track-shell ${queued ? "is-queued" : ""}`}>
+      <span
+        className="track-swipe-action is-add"
+        style={{ opacity: dragX < 0 ? Math.min(-dragX / 72, 1) : 0 }}
+        aria-hidden="true"
+      >
+        <span className="swipe-action-sign">+</span>
+        加入列表
       </span>
-      <span className="track-cover-wrap">
-        <CoverArt track={track} eager={index < 8} />
-        <span className="track-cover-play" aria-hidden="true">
-          <PlayIcon size={15} />
+      <span
+        className="track-swipe-action is-remove"
+        style={{ opacity: dragX > 0 ? Math.min(dragX / 72, 1) : 0 }}
+        aria-hidden="true"
+      >
+        <span className="swipe-action-sign">−</span>
+        移出列表
+      </span>
+      <button
+        type="button"
+        className={`track-row ${active ? "is-active" : ""} ${dragging ? "is-dragging" : ""}`}
+        style={{ "--track-drag": `${dragX}px` } as CSSProperties}
+        onClick={(event) => {
+          if (suppressClickRef.current) {
+            event.preventDefault();
+            suppressClickRef.current = false;
+            return;
+          }
+          onSelect(index);
+        }}
+        onPointerDown={(event) => {
+          if (event.pointerType === "mouse" && event.button !== 0) {
+            return;
+          }
+          gestureRef.current = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            axis: "none",
+          };
+          dragRef.current = 0;
+          setDragX(0);
+          setDragging(false);
+        }}
+        onPointerMove={(event) => {
+          const gesture = gestureRef.current;
+          if (!gesture || gesture.pointerId !== event.pointerId) {
+            return;
+          }
+          const dx = event.clientX - gesture.startX;
+          const dy = event.clientY - gesture.startY;
+          if (gesture.axis === "none") {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) {
+              return;
+            }
+            gesture.axis = Math.abs(dx) > Math.abs(dy) * 1.15 ? "x" : "y";
+            if (gesture.axis === "x") {
+              setDragging(true);
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }
+          }
+          if (gesture.axis !== "x") {
+            return;
+          }
+          if (event.cancelable) {
+            event.preventDefault();
+          }
+          const limit =
+            (dx < 0 && !queued) || (dx > 0 && queued) ? SWIPE_LIMIT : SWIPE_RESIST;
+          const nextDrag = Math.sign(dx) * Math.min(Math.abs(dx), limit);
+          dragRef.current = nextDrag;
+          setDragX(nextDrag);
+        }}
+        onPointerUp={(event) => endGesture(event, true)}
+        onPointerCancel={(event) => endGesture(event, false)}
+        onDragStart={(event) => event.preventDefault()}
+        aria-current={active ? "true" : undefined}
+        aria-label={`${active && playing ? "正在播放" : "播放"} ${track.title}${track.artist ? `，${track.artist}` : ""}${
+          queued ? `，播放列表第 ${playlistPosition} 首` : ""
+        }`}
+      >
+        <span className="track-number">
+          {active ? (
+            <span className={`playing-bars ${playing ? "is-moving" : ""}`} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          ) : (
+            String(resultIndex + 1).padStart(2, "0")
+          )}
         </span>
-      </span>
-      <span className="track-main">
-        <strong>{track.title}</strong>
-        <span>{track.artist || "未知艺术家"}</span>
-      </span>
-      <span className="track-album">{track.album || "—"}</span>
-      <span className="track-file">
-        <span className="format-pill">{track.format}</span>
-        <span>{formatBytes(track.bytes)}</span>
-      </span>
-      <span className="track-tail">
-        {active && playing ? <span className="now-label">PLAYING</span> : <PlayIcon size={14} />}
-      </span>
-    </button>
+        <span className="track-cover-wrap">
+          <CoverArt track={track} eager={index < 8} />
+          <span className="track-cover-play" aria-hidden="true">
+            <PlayIcon size={15} />
+          </span>
+        </span>
+        <span className="track-main">
+          <strong>{track.title}</strong>
+          <span>{track.artist || "未知艺术家"}</span>
+        </span>
+        <span className="track-album">{track.album || "—"}</span>
+        <span className="track-file">
+          <span className="format-pill">{track.format}</span>
+          <span>{formatBytes(track.bytes)}</span>
+        </span>
+        <span className="track-tail">
+          {active && playing ? <span className="now-label">PLAYING</span> : <PlayIcon size={14} />}
+        </span>
+      </button>
+      {queued ? (
+        <span className="playlist-tag" aria-hidden="true">
+          {playlistPosition}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

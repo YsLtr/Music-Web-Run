@@ -1,5 +1,5 @@
 import type { CSSProperties } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Cava } from "./components/Cava";
 import { LibraryView } from "./components/LibraryView";
 import { LyricsView } from "./components/LyricsView";
@@ -16,7 +16,15 @@ export function App() {
   const { library, loading, error: libraryError, reload } = useLibrary();
   const tracks = library?.tracks ?? [];
   const appName = library?.app ?? "Roxy Player";
-  const player = usePlayer(tracks, appName);
+  const [playlist, setPlaylist] = useState<string[]>([]);
+  const playlistIndices = useMemo(() => {
+    const indexById = new Map(tracks.map((track, index) => [track.id, index]));
+    return playlist.flatMap((id) => {
+      const index = indexById.get(id);
+      return index === undefined ? [] : [index];
+    });
+  }, [playlist, tracks]);
+  const player = usePlayer(tracks, appName, playlistIndices);
   const [view, setView] = useState<ViewMode>("library");
   const theme = useTheme(player.currentTrack);
   const currentTimeRef = useRef(0);
@@ -31,13 +39,28 @@ export function App() {
     setView((current) => (current === "library" ? "lyrics" : "library"));
   };
 
-  const selectTrack = (index: number) => {
+  const addToPlaylist = useCallback((trackId: string) => {
+    setPlaylist((current) => (current.includes(trackId) ? current : [...current, trackId]));
+  }, []);
+
+  const removeFromPlaylist = useCallback((trackId: string) => {
+    setPlaylist((current) => current.filter((id) => id !== trackId));
+  }, []);
+
+  const playPlaylist = useCallback(() => {
+    if (playlistIndices.length === 0) {
+      return;
+    }
+    player.playTrack(playlistIndices[0], true);
+  }, [player.playTrack, playlistIndices]);
+
+  const selectTrack = useCallback((index: number) => {
     if (index === player.currentIndex) {
       player.toggle();
       return;
     }
     player.playTrack(index, true);
-  };
+  }, [player.currentIndex, player.playTrack, player.toggle]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -95,7 +118,11 @@ export function App() {
         isPlaying={player.isPlaying}
         loading={loading}
         error={libraryError}
+        playlist={playlist}
         onSelect={selectTrack}
+        onPlayPlaylist={playPlaylist}
+        onAddToPlaylist={addToPlaylist}
+        onRemoveFromPlaylist={removeFromPlaylist}
         onReload={reload}
       />
     ),
@@ -104,8 +131,12 @@ export function App() {
       library?.totalBytes,
       player.currentIndex,
       player.isPlaying,
+      playlist,
       loading,
       libraryError,
+      playPlaylist,
+      addToPlaylist,
+      removeFromPlaylist,
       reload,
     ],
   );

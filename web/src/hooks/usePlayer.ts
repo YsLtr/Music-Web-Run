@@ -24,7 +24,7 @@ export interface Player {
   clearError: () => void;
 }
 
-export function usePlayer(tracks: Track[], appName: string): Player {
+export function usePlayer(tracks: Track[], appName: string, playlistIndices: number[] = []): Player {
   const [audio] = useState(() => {
     const element = new Audio();
     element.preload = "none";
@@ -41,6 +41,8 @@ export function usePlayer(tracks: Track[], appName: string): Player {
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
 
   const tracksRef = useRef(tracks);
+  const playlistRef = useRef<number[]>(playlistIndices);
+  const allIndicesRef = useRef<number[]>(tracks.map((_, index) => index));
   const currentIndexRef = useRef(-1);
   const contextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -49,7 +51,12 @@ export function usePlayer(tracks: Track[], appName: string): Player {
 
   useEffect(() => {
     tracksRef.current = tracks;
+    allIndicesRef.current = tracks.map((_, index) => index);
   }, [tracks]);
+
+  useEffect(() => {
+    playlistRef.current = playlistIndices;
+  }, [playlistIndices]);
 
   useEffect(() => {
     audio.tabIndex = -1;
@@ -145,7 +152,8 @@ export function usePlayer(tracks: Track[], appName: string): Player {
       return;
     }
     if (currentIndexRef.current < 0) {
-      playTrack(0, true);
+      const playlist = playlistRef.current;
+      playTrack(playlist.length > 0 ? playlist[0] : 0, true);
       return;
     }
     if (audio.paused) {
@@ -157,24 +165,42 @@ export function usePlayer(tracks: Track[], appName: string): Player {
     }
   }, [audio, ensureAudioGraph, playTrack, startPlayback]);
 
+  const queueFor = useCallback((index: number) => {
+    const playlist = playlistRef.current;
+    if (index >= 0 && playlist.includes(index)) {
+      return playlist;
+    }
+    return allIndicesRef.current;
+  }, []);
+
   const next = useCallback(() => {
     const list = tracksRef.current;
     if (list.length === 0) {
       return;
     }
-    const index = (currentIndexRef.current + 1 + list.length) % list.length;
+    const queue = queueFor(currentIndexRef.current);
+    if (queue.length === 0) {
+      return;
+    }
+    const position = queue.indexOf(currentIndexRef.current);
+    const index = queue[(position + 1 + queue.length) % queue.length];
     playTrack(index, true);
-  }, [playTrack]);
+  }, [playTrack, queueFor]);
 
   const previous = useCallback(() => {
     const list = tracksRef.current;
     if (list.length === 0) {
       return;
     }
-    const current = currentIndexRef.current < 0 ? 0 : currentIndexRef.current;
-    const index = (current - 1 + list.length) % list.length;
+    const queue = queueFor(currentIndexRef.current);
+    if (queue.length === 0) {
+      return;
+    }
+    const found = queue.indexOf(currentIndexRef.current);
+    const position = found >= 0 ? found : 0;
+    const index = queue[(position - 1 + queue.length) % queue.length];
     playTrack(index, true);
-  }, [playTrack]);
+  }, [playTrack, queueFor]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -225,12 +251,7 @@ export function usePlayer(tracks: Track[], appName: string): Player {
       setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
     };
     const onEnded = () => {
-      const list = tracksRef.current;
-      if (list.length === 0) {
-        return;
-      }
-      const index = (currentIndexRef.current + 1) % list.length;
-      playTrack(index, true);
+      next();
     };
     const onError = () => {
       setBuffering(false);
@@ -264,7 +285,7 @@ export function usePlayer(tracks: Track[], appName: string): Player {
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [audio, playTrack]);
+  }, [audio, next]);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) {
