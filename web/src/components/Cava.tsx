@@ -10,20 +10,15 @@ const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 55;
 const SPECTRUM_MAX_HZ = 4500;
-const CAVA_FRAME_RATE = 66;
 const CAVA_NOISE_REDUCTION = 0.77;
-const CAVA_FALL_STEP = 0.028;
-const LEVEL_DEADBAND = 0.006;
-const SILENCE_LEVEL = 0.012;
+const CAVA_RELEASE_RETENTION = 0.95;
+const SILENCE_LEVEL = 0.006;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
 
 export function Cava({ analyser, playing }: CavaProps) {
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const levelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
-  const envelopeRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
-  const peakRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
-  const fallRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
   const activityRef = useRef(0);
   const renderedLevelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
 
@@ -36,17 +31,11 @@ export function Cava({ analyser, playing }: CavaProps) {
 
     const draw = (now: number) => {
       const levels = levelsRef.current;
-      const envelopes = envelopeRef.current;
-      const peaks = peakRef.current;
-      const falls = fallRef.current;
       const rendered = renderedLevelsRef.current;
       const deltaSeconds = clamp((now - lastFrame) / 1000, 1 / 240, 0.1);
       const frameScale = deltaSeconds * TARGET_FPS;
-      const frameRate = 1 / deltaSeconds;
-      const frameRateModifier = CAVA_FRAME_RATE / frameRate;
-      const gravityModifier =
-        (frameRateModifier ** 2.5 * 2) / CAVA_NOISE_REDUCTION;
-      const integralRetention = CAVA_NOISE_REDUCTION ** frameScale;
+      const attackRetention = CAVA_NOISE_REDUCTION ** frameScale;
+      const releaseRetention = CAVA_RELEASE_RETENTION ** frameScale;
       const activityTarget = playing ? 1 : 0;
       const activitySeconds =
         activityTarget > activityRef.current
@@ -78,38 +67,16 @@ export function Cava({ analyser, playing }: CavaProps) {
             frequencyData[lowerBin] * (1 - binMix) + frequencyData[upperBin] * binMix;
           const rawTarget = Math.min(1, (value / 255) ** 1.12 * 1.28);
           const target = rawTarget < SILENCE_LEVEL ? 0 : rawTarget;
-          if (target < envelopes[index] - LEVEL_DEADBAND) {
-            envelopes[index] = Math.max(
-              0,
-              peaks[index] * (1 - falls[index] ** 2 * gravityModifier),
-            );
-            falls[index] += CAVA_FALL_STEP * frameScale;
-          } else {
-            peaks[index] = target;
-            falls[index] = 0;
-            envelopes[index] = target;
-          }
+          const retention =
+            target > levels[index] ? attackRetention : releaseRetention;
           levels[index] =
-            levels[index] * integralRetention +
-            envelopes[index] * (1 - integralRetention);
+            levels[index] * retention + target * (1 - retention);
         }
       } else {
         for (let index = 0; index < BAR_COUNT; index += 1) {
-          if (envelopes[index] > 0) {
-            envelopes[index] = Math.max(
-              0,
-              peaks[index] * (1 - falls[index] ** 2 * gravityModifier),
-            );
-            falls[index] += CAVA_FALL_STEP * frameScale;
-          }
-          levels[index] =
-            levels[index] * integralRetention +
-            envelopes[index] * (1 - integralRetention);
+          levels[index] *= releaseRetention;
           if (levels[index] < 0.0015) {
             levels[index] = 0;
-            envelopes[index] = 0;
-            peaks[index] = 0;
-            falls[index] = 0;
           }
         }
       }
