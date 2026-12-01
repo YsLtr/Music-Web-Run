@@ -301,14 +301,14 @@ function TrackRow({
         }`}
       >
         <span className={`track-number ${queued ? "is-queued" : ""}`}>
-          {queued ? (
-            <span className="track-queue-order">{String(playlistPosition).padStart(2, "0")}</span>
-          ) : active ? (
+          {active ? (
             <span className={`playing-bars ${playing ? "is-moving" : ""}`} aria-hidden="true">
               <i />
               <i />
               <i />
             </span>
+          ) : queued ? (
+            <span className="track-queue-order">{String(playlistPosition).padStart(2, "0")}</span>
           ) : (
             String(resultIndex + 1).padStart(2, "0")
           )}
