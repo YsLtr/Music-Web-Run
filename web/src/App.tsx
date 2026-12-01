@@ -10,6 +10,7 @@ import { usePlayer } from "./hooks/usePlayer";
 import { useTheme } from "./hooks/useTheme";
 import { coverURL } from "./lib/api";
 import { themeVariables } from "./lib/colors";
+import { applyThemeIcon } from "./lib/favicon";
 import type { ViewMode } from "./types";
 
 export function App() {
@@ -31,6 +32,10 @@ export function App() {
   currentTimeRef.current = player.currentTime;
   const hasCurrent = Boolean(player.currentTrack);
   const backdropURL = player.currentTrack ? coverURL(player.currentTrack, "large") : "";
+
+  useEffect(() => {
+    applyThemeIcon(theme);
+  }, [theme]);
 
   const toggleView = () => {
     if (!player.currentTrack) {
