@@ -32,7 +32,13 @@
   min-width: 3px;
   border-radius: 4px 4px 1px 1px;
   opacity: 0.46;
-  background: linear-gradient(180deg, rgb(242 246 249 / 0.08), rgb(250 252 253 / 0.36));
+  background: linear-gradient(
+    180deg,
+    rgb(242 246 249 / 0) 0%,
+    rgb(225 240 247 / 0.08) 48%,
+    rgb(179 224 240 / 0.28) 76%,
+    rgb(126 210 230 / 0.58) 100%
+  );
   backface-visibility: hidden;
   transform: scaleY(0);
   transform-origin: 50% 100%;

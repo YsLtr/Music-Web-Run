@@ -91,8 +91,6 @@ try {
     const atmosphere = document.querySelector(".app-atmosphere");
     const cava = document.querySelector(".cava-surface");
     const rows = document.querySelectorAll(".track-row");
-    const firstRow = rows[0];
-    const underline = firstRow ? getComputedStyle(firstRow, "::after") : null;
     const firstBar = document.querySelector(".cava-bar");
     return {
       rowCount: rows.length,
@@ -104,12 +102,6 @@ try {
         const album = row.querySelector(".track-album")?.textContent?.trim() || "";
         return album.length > 0 && album !== "—" && subtitle.includes(album);
       }),
-      rowUnderlineWidth: underline ? Number.parseFloat(underline.width) : null,
-      rowUnderlineCenterOffset:
-        underline && firstRow ? Number.parseFloat(underline.left) : null,
-      rowHalfWidth: firstRow?.getBoundingClientRect().width / 2 ?? null,
-      rowWidth: firstRow?.getBoundingClientRect().width ?? null,
-      rowBorderBottomColor: firstRow ? getComputedStyle(firstRow).borderBottomColor : null,
       accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
       cavaCount: document.querySelectorAll(".cava-bar").length,
       cavaParent: cava?.parentElement?.className,
@@ -141,15 +133,6 @@ try {
   assert.equal(report.library.hasGlobalHeader, false, "全局头组件应已删除");
   assert.equal(report.library.listHeaderCount, 0, "音乐列表列头应已删除");
   assert.equal(report.library.subtitlesRepeatAlbum, false, "曲目副标题不应重复显示专辑名");
-  assert.ok(
-    report.library.rowUnderlineWidth > 180 &&
-      report.library.rowUnderlineWidth < report.library.rowWidth * 0.35,
-    "每行底衬应为居中的长横线而非整行分隔线",
-  );
-  assert.ok(
-    Math.abs(report.library.rowUnderlineCenterOffset - report.library.rowHalfWidth) < 2,
-    "每行短底线应位于底部中央",
-  );
   assert.equal(report.library.cavaCount, 24, "CAVA 应保持 24 个轻量柱条");
   assert.match(report.library.cavaParent, /app-shell/, "CAVA 应挂载在全局应用层");
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
@@ -162,6 +145,11 @@ try {
     report.library.cavaBarBackground,
     /rgba\((?:255, 82, 116|72, 203, 255)/,
     "CAVA 柱条不应再包含红青色散",
+  );
+  assert.match(
+    report.library.cavaBarBackground,
+    /rgba\(126, 210, 230, 0\.58\) 100%/,
+    "CAVA 柱条底部应增强固定冷色",
   );
   assert.equal(
     report.library.cavaBarHasInlineBackground,

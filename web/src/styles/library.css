@@ -156,22 +156,6 @@
     transform 180ms var(--ease-out);
 }
 
-.track-row::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: clamp(88px, 18vw, 240px);
-  height: 1px;
-  border-radius: 1px;
-  pointer-events: none;
-  background: rgb(242 235 224 / 0.14);
-  transform: translateX(-50%);
-  transition:
-    width 180ms var(--ease-out),
-    background 180ms var(--ease-out);
-}
-
 .track-row:hover {
   z-index: 1;
   border-color: rgb(255 255 255 / 0.055);
@@ -179,22 +163,11 @@
   transform: translateX(2px);
 }
 
-.track-row:hover::after {
-  width: clamp(112px, 21vw, 280px);
-  background: rgb(242 235 224 / 0.22);
-}
-
 .track-row.is-active {
   border-color: rgb(var(--accent-rgb) / 0.17);
   background:
     linear-gradient(90deg, rgb(var(--accent-rgb) / 0.1), transparent 72%),
     rgb(255 255 255 / 0.015);
-}
-
-.track-row.is-active::after {
-  width: clamp(132px, 25vw, 330px);
-  background: rgb(var(--accent-rgb) / 0.58);
-  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.24);
 }
 
 .track-row.is-active:hover {

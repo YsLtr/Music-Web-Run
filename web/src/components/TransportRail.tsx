@@ -65,7 +65,7 @@ export function TransportRail({ player, tracks }: TransportRailProps) {
       <div className="rail-now">
         {currentTrack ? (
           <>
-            <span className="rail-now-kicker">{isPlaying ? "NOW PLAYING" : "PAUSED"}</span>
+            <span className="rail-now-kicker">{isPlaying ? "PLAYING" : "PAUSED"}</span>
             <strong title={currentTrack.title}>{currentTrack.title}</strong>
             <span title={currentTrack.artist || "未知艺术家"}>{currentTrack.artist || "未知艺术家"}</span>
           </>
