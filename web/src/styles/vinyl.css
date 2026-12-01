@@ -7,7 +7,12 @@
   aspect-ratio: 1;
   pointer-events: none;
   transform: translate(-60%, -50%);
+  transition: transform 360ms var(--ease-out);
   animation: vinyl-emerge 640ms var(--ease-out) both;
+}
+
+.app-shell:not(.is-lyrics-mode) .vinyl-float {
+  transform: translate(-50%, -50%);
 }
 
 .vinyl-button {
@@ -20,22 +25,11 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  transform: translateX(0);
-  transition:
-    transform 360ms var(--ease-out),
-    filter 260ms var(--ease-out);
+  transition: filter 260ms var(--ease-out);
 }
 
 .vinyl-button:hover {
   filter: brightness(1.08);
-}
-
-.app-shell:not(.is-lyrics-mode) .vinyl-button {
-  transform: translateX(-25.714%);
-}
-
-.app-shell:not(.is-lyrics-mode).is-vinyl-open .vinyl-button {
-  transform: translateX(0);
 }
 
 .vinyl-button:focus-visible {

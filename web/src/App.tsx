@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Cava } from "./components/Cava";
 import { LibraryView } from "./components/LibraryView";
 import { LyricsView } from "./components/LyricsView";
-import { TopBar } from "./components/TopBar";
 import { TransportRail } from "./components/TransportRail";
 import { VinylPlayer } from "./components/VinylPlayer";
 import { useLibrary } from "./hooks/useLibrary";
@@ -19,7 +18,6 @@ export function App() {
   const appName = library?.app ?? "Roxy Player";
   const player = usePlayer(tracks, appName);
   const [view, setView] = useState<ViewMode>("library");
-  const [vinylOpen, setVinylOpen] = useState(false);
   const theme = useTheme(player.currentTrack);
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
@@ -114,7 +112,7 @@ export function App() {
 
   return (
     <div
-      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${vinylOpen ? "is-vinyl-open" : ""} ${player.currentTrack ? "has-vinyl" : ""}`}
+      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""}`}
       style={themeStyle}
     >
       <div
@@ -137,17 +135,9 @@ export function App() {
           isPlaying={player.isPlaying}
           view={view}
           onToggleView={toggleView}
-          onHoverChange={setVinylOpen}
         />
       ) : null}
       <main className="main-stage">
-        <TopBar
-          appName={appName}
-          count={tracks.length}
-          currentTrack={player.currentTrack}
-          view={view}
-          onToggleView={toggleView}
-        />
         {view === "lyrics" && player.currentTrack ? (
           <LyricsView
             key={player.currentTrack.id}

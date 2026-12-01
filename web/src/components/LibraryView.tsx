@@ -1,5 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
-import { formatBytes, trackMeta } from "../lib/format";
+import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
 import { MusicNoteIcon, PlayIcon, SearchIcon, SparkIcon } from "./Icons";
@@ -116,14 +116,6 @@ export function LibraryView({
             </div>
           ) : (
             <div className="track-list" aria-label={`${filtered.length} 首歌曲`}>
-              <div className="track-list-head" aria-hidden="true">
-                <span>NO.</span>
-                <span />
-                <span>唱片 / 艺术家</span>
-                <span>专辑</span>
-                <span>格式</span>
-                <span />
-              </div>
               {filtered.map(({ track, index }, resultIndex) => (
                 <TrackRow
                   key={track.id}
@@ -181,7 +173,7 @@ function TrackRow({ track, index, resultIndex, active, playing, onSelect }: Trac
       </span>
       <span className="track-main">
         <strong>{track.title}</strong>
-        <span>{trackMeta(track)}</span>
+        <span>{track.artist || "未知艺术家"}</span>
       </span>
       <span className="track-album">{track.album || "—"}</span>
       <span className="track-file">

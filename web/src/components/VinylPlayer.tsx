@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { Track, ViewMode } from "../types";
 import { CoverArt } from "./CoverArt";
 
@@ -7,20 +7,10 @@ interface VinylPlayerProps {
   isPlaying: boolean;
   view: ViewMode;
   onToggleView: () => void;
-  onHoverChange: (open: boolean) => void;
 }
 
-export function VinylPlayer({ track, isPlaying, view, onToggleView, onHoverChange }: VinylPlayerProps) {
+export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    onHoverChange(open);
-  }, [onHoverChange, open]);
-
-  useEffect(() => {
-    return () => onHoverChange(false);
-  }, [onHoverChange]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -39,8 +29,8 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView, onHoverChang
       const mainBounds = main.getBoundingClientRect();
       const size = Math.min((progressBounds.height * 2) / 3, mainBounds.width * 0.56);
       app.style.setProperty("--vinyl-size", `${size}px`);
-      app.style.setProperty("--vinyl-peek", `${size / 7}px`);
-      app.style.setProperty("--vinyl-open", `${size * 0.4}px`);
+      app.style.setProperty("--vinyl-main-visible", `${size / 2}px`);
+      app.style.setProperty("--vinyl-lyrics-visible", `${size * 0.4}px`);
       app.style.setProperty("--vinyl-center-y", `${progressBounds.top + progressBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-rail-edge", `${railBounds.right - appBounds.left}px`);
     };
@@ -55,7 +45,7 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView, onHoverChang
       window.cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", updateGeometry);
-      for (const property of ["--vinyl-size", "--vinyl-peek", "--vinyl-open", "--vinyl-center-y", "--vinyl-rail-edge"]) {
+      for (const property of ["--vinyl-size", "--vinyl-main-visible", "--vinyl-lyrics-visible", "--vinyl-center-y", "--vinyl-rail-edge"]) {
         app.style.removeProperty(property);
       }
     };
@@ -71,10 +61,6 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView, onHoverChang
         type="button"
         className={`vinyl-button ${isPlaying ? "is-playing" : ""} ${view === "lyrics" ? "is-lyrics" : ""}`}
         onClick={onToggleView}
-        onPointerEnter={() => setOpen(true)}
-        onPointerLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
         aria-label={view === "lyrics" ? "关闭歌词，返回唱片库" : "打开歌词视图"}
         title={view === "lyrics" ? "返回唱片库" : "查看歌词"}
       >

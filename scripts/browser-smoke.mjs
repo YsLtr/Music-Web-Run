@@ -70,6 +70,16 @@ const headerSnapshot = (selector) =>
     };
   }, selector);
 
+const switchViewByVinyl = async (selector) => {
+  const button = page.locator(".vinyl-button");
+  await button.waitFor();
+  const box = await button.boundingBox();
+  assert.ok(box, "唱片应可见并可点击");
+  await page.mouse.click(box.x + box.width * 0.78, box.y + box.height / 2);
+  await page.locator(selector).waitFor();
+  await page.waitForTimeout(450);
+};
+
 const report = {};
 
 try {
@@ -83,6 +93,13 @@ try {
     const rows = document.querySelectorAll(".track-row");
     return {
       rowCount: rows.length,
+      hasGlobalHeader: Boolean(document.querySelector("main > header")),
+      listHeaderCount: document.querySelectorAll(".track-list-head").length,
+      subtitlesRepeatAlbum: [...rows].some((row) => {
+        const subtitle = row.querySelector(".track-main > span")?.textContent?.trim() || "";
+        const album = row.querySelector(".track-album")?.textContent?.trim() || "";
+        return album.length > 0 && album !== "—" && subtitle.includes(album);
+      }),
       accent: getComputedStyle(document.querySelector(".app-shell")).getPropertyValue("--accent"),
       cavaCount: document.querySelectorAll(".cava-bar").length,
       cavaParent: cava?.parentElement?.className,
@@ -102,6 +119,9 @@ try {
   report.libraryHeader = await headerSnapshot(".library-heading");
 
   assert.ok(report.library.rowCount > 0, "曲库列表应有歌曲");
+  assert.equal(report.library.hasGlobalHeader, false, "全局头组件应已删除");
+  assert.equal(report.library.listHeaderCount, 0, "音乐列表列头应已删除");
+  assert.equal(report.library.subtitlesRepeatAlbum, false, "曲目副标题不应重复显示专辑名");
   assert.equal(report.library.cavaCount, 24, "CAVA 应保持 24 个轻量柱条");
   assert.match(report.library.cavaParent, /app-shell/, "CAVA 应挂载在全局应用层");
   assert.equal(report.library.cavaPointerEvents, "none", "CAVA 不应拦截任何指针操作");
@@ -175,6 +195,12 @@ try {
     const cava = document.querySelector(".cava-surface");
     const list = document.querySelector(".track-list")?.getBoundingClientRect();
     const scroll = document.querySelector(".library-scroll")?.getBoundingClientRect();
+    const main = document.querySelector(".main-stage")?.getBoundingClientRect();
+    const vinyl = document.querySelector(".vinyl-button")?.getBoundingClientRect();
+    const vinylVisibleWidth =
+      vinyl && main
+        ? Math.max(0, Math.min(vinyl.right, innerWidth) - Math.max(vinyl.left, main.left))
+        : 0;
     return {
       audio: (() => {
         const audio = document.querySelector("audio");
@@ -197,6 +223,9 @@ try {
       cavaPlaying: cava?.dataset.cavaPlaying,
       list: list?.toJSON(),
       scroll: scroll?.toJSON(),
+      vinyl: vinyl?.toJSON(),
+      vinylVisibleRatio:
+        vinyl && vinyl.width > 0 ? vinylVisibleWidth / vinyl.width : null,
     };
   });
 
@@ -207,13 +236,16 @@ try {
   assert.ok(report.libraryPlaying.barRootMin > report.libraryPlaying.viewportHeight, "CAVA 根部应位于视口外");
   assert.equal(report.libraryPlaying.cavaPlaying, "true", "播放时 CAVA 应处于活动状态");
   assert.ok(
-    Number(report.libraryPlaying.cavaStageOpacity) * Number(report.libraryPlaying.cavaBarOpacity) < 0.55,
+    Number(report.libraryPlaying.cavaStageOpacity) * Number(report.libraryPlaying.cavaBarOpacity) < 0.4,
     "CAVA 应提高透明度",
+  );
+  assert.ok(
+    Math.abs(report.libraryPlaying.vinylVisibleRatio - 0.5) < 0.02,
+    "主界面唱片露出比例应为 1/2",
   );
   assert.notEqual(signatureBefore, signatureAfter, "播放时 CAVA 应随实际声音变化");
 
-  await page.locator(".view-switch").click();
-  await page.locator(".lyrics-view").waitFor();
+  await switchViewByVinyl(".lyrics-view");
   await page.waitForTimeout(850);
   await page.screenshot({ path: `${outputDir}/03-lyrics.png` });
 
@@ -431,8 +463,7 @@ try {
     { timeout: 12000 },
   );
 
-  await page.locator(".view-switch").click();
-  await page.locator(".library-view").waitFor();
+  await switchViewByVinyl(".library-view");
   await page.locator(".track-row").nth(targets.withoutLyrics).click();
   await page.waitForFunction(
     () => {
@@ -442,8 +473,7 @@ try {
     null,
     { timeout: 15000 },
   );
-  await page.locator(".view-switch").click();
-  await page.locator(".lyrics-view").waitFor();
+  await switchViewByVinyl(".lyrics-view");
   await page.waitForFunction(
     () => !document.querySelector(".lyrics-loading"),
     null,
@@ -461,8 +491,7 @@ try {
   assert.match(report.noLyrics.empty || "", /没有内嵌 LRC 歌词/, "无歌词状态应显示明确空状态");
   assert.equal(report.noLyrics.cavaCount, 24, "无歌词页仍应保留全局 CAVA");
 
-  await page.locator(".view-switch").click();
-  await page.locator(".library-view").waitFor();
+  await switchViewByVinyl(".library-view");
   const nextIndex = (targets.syncedLyrics + 1) % targets.count;
   await page.locator(".track-row").nth(nextIndex).click();
   await page.waitForTimeout(900);

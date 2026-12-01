@@ -17,7 +17,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.68;
+  opacity: 0.52;
 }
 
 .cava-bars {
@@ -31,7 +31,7 @@
   height: 100%;
   min-width: 3px;
   border-radius: 4px 4px 1px 1px;
-  opacity: 0.72;
+  opacity: 0.58;
   backface-visibility: hidden;
   transform: scaleY(0);
   transform-origin: 50% 100%;

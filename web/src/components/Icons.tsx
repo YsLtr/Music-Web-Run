@@ -47,24 +47,6 @@ export function SearchIcon({ size = 17, className }: IconProps) {
   );
 }
 
-export function LyricsIcon({ size = 18, className }: IconProps) {
-  return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M5 7.4h9.5M5 12h14M5 16.6h7.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <circle cx="18.2" cy="7.4" r="1.6" fill="currentColor" />
-      <circle cx="18.2" cy="16.6" r="1.6" fill="currentColor" />
-    </svg>
-  );
-}
-
-export function ArrowLeftIcon({ size = 18, className }: IconProps) {
-  return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M19 12H5m5.6-6L4.6 12l6 6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export function SparkIcon({ size = 16, className }: IconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

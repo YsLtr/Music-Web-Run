@@ -21,8 +21,3 @@ export function formatBytes(bytes: number): string {
   const value = bytes / 1024 ** exponent;
   return `${value >= 10 || exponent === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[exponent]}`;
 }
-
-export function trackMeta(track: { artist?: string; album?: string }): string {
-  const pieces = [track.artist, track.album].filter((value): value is string => Boolean(value && value.trim()));
-  return pieces.length > 0 ? pieces.join(" · ") : "未知艺术家";
-}

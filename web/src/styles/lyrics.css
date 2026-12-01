@@ -137,7 +137,7 @@
     0
     clamp(24px, 8vw, 150px)
     0
-    max(clamp(24px, 8vw, 150px), calc(var(--vinyl-open, 0px) + clamp(18px, 2vw, 30px)));
+    max(clamp(24px, 8vw, 150px), calc(var(--vinyl-clearance, 0px) + clamp(18px, 2vw, 30px)));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -413,7 +413,7 @@
     padding-right: clamp(22px, 7vw, 70px);
     padding-left: max(
       clamp(22px, 7vw, 70px),
-      calc(var(--vinyl-open, 0px) + clamp(14px, 3vw, 24px))
+      calc(var(--vinyl-clearance, 0px) + clamp(14px, 3vw, 24px))
     );
   }
 
@@ -448,7 +448,7 @@
 
   .view-scroll {
     padding-right: 20px;
-    padding-left: max(23px, calc(var(--vinyl-open, 0px) + 14px));
+    padding-left: max(23px, calc(var(--vinyl-clearance, 0px) + 14px));
   }
 
   .lyrics-spacer {
