@@ -50,7 +50,7 @@
 
 .cava-surface.is-orbital {
   --cava-orbit-inner: calc(var(--vinyl-size, 320px) / 2 + clamp(12px, 1.5vw, 24px));
-  --cava-ray-length: clamp(30px, min(10vh, 7vw), 104px);
+  --cava-ray-length: clamp(50px, min(16vh, 11vw), 190px);
   top: var(--vinyl-stage-center-y, 50%);
   bottom: auto;
   left: var(--vinyl-stage-center-x, 50%);
@@ -77,7 +77,7 @@
   width: clamp(8px, 0.9vw, 17px);
   height: var(--cava-ray-length);
   min-width: 0;
-  border-radius: 999px;
+  border-radius: 0;
   opacity: 0.72;
   background: rgb(210 241 250 / 0.6);
   transform: translateX(-50%) scaleY(var(--cava-level, 0));

@@ -7,7 +7,9 @@ interface CavaProps {
   orbital: boolean;
 }
 
-const BAR_COUNT = 32;
+const FLOOR_BAR_COUNT = 24;
+const ORBIT_BAR_COUNT = 32;
+const MAX_BAR_COUNT = Math.max(FLOOR_BAR_COUNT, ORBIT_BAR_COUNT);
 const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 55;
@@ -19,10 +21,11 @@ const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
 
 export function Cava({ analyser, playing, orbital }: CavaProps) {
+  const barCount = orbital ? ORBIT_BAR_COUNT : FLOOR_BAR_COUNT;
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
-  const levelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
+  const levelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const activityRef = useRef(0);
-  const renderedLevelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
+  const renderedLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
 
   useEffect(() => {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -58,8 +61,8 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         analyser.getByteFrequencyData(frequencyData);
         const binHz = analyser.context.sampleRate / analyser.fftSize;
         const spectrumRatio = SPECTRUM_MAX_HZ / SPECTRUM_MIN_HZ;
-        for (let index = 0; index < BAR_COUNT; index += 1) {
-          const position = (index + 0.5) / BAR_COUNT;
+        for (let index = 0; index < barCount; index += 1) {
+          const position = (index + 0.5) / barCount;
           const frequency = SPECTRUM_MIN_HZ * spectrumRatio ** position;
           const binPosition = clamp(frequency / binHz, 0, frequencyData.length - 1);
           const lowerBin = Math.floor(binPosition);
@@ -75,7 +78,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
             levels[index] * retention + target * (1 - retention);
         }
       } else {
-        for (let index = 0; index < BAR_COUNT; index += 1) {
+        for (let index = 0; index < barCount; index += 1) {
           levels[index] *= releaseRetention;
           if (levels[index] < 0.0015) {
             levels[index] = 0;
@@ -83,7 +86,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         }
       }
 
-      for (let index = 0; index < BAR_COUNT; index += 1) {
+      for (let index = 0; index < barCount; index += 1) {
         const bar = barRefs.current[index];
         if (!bar) {
           continue;
@@ -126,16 +129,16 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [analyser, playing]);
+  }, [analyser, barCount, playing]);
 
-  const step = 100 / (BAR_COUNT + 1);
-  const bars = Array.from({ length: BAR_COUNT }, (_, index) => (
+  const step = 100 / (barCount + 1);
+  const bars = Array.from({ length: barCount }, (_, index) => (
     <span
       key={index}
       className="cava-spoke"
       style={
         {
-          "--cava-angle": `${((index + 0.5) * 360) / BAR_COUNT}deg`,
+          "--cava-angle": `${((index + 0.5) * 360) / barCount}deg`,
         } as CSSProperties
       }
     >
@@ -159,6 +162,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
       className={`cava-surface ${playing ? "is-playing" : ""} ${orbital ? "is-orbital" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
       data-cava-layout={orbital ? "orbit" : "floor"}
+      data-cava-count={barCount}
       data-cava-angle="17"
       data-cava-render="flat-backdrop-brightness"
       aria-hidden="true"
