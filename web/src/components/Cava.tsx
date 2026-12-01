@@ -147,7 +147,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         style={
           {
             "--cava-left": `${step * (index + 0.72)}%`,
-            "--cava-width": `${step * 0.68}%`,
+            "--cava-width": `${step * 0.84}%`,
           } as CSSProperties
         }
       />
