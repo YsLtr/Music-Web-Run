@@ -8,6 +8,16 @@
   pointer-events: none;
   transform: translate(calc(var(--vinyl-visible, 40%) - 100%), -50%);
   animation: vinyl-emerge 640ms var(--ease-out) both;
+  transition:
+    top 620ms var(--ease-out),
+    left 620ms var(--ease-out),
+    transform 620ms var(--ease-out);
+}
+
+.app-shell.is-instrumental-stage .vinyl-float {
+  top: var(--vinyl-stage-center-y, 50%);
+  left: var(--vinyl-stage-center-x, 50%);
+  transform: translate(-50%, -50%) scale(1.045);
 }
 
 .vinyl-button {

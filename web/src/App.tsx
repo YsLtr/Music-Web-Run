@@ -31,6 +31,8 @@ export function App() {
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
   const hasCurrent = Boolean(player.currentTrack);
+  const instrumentalStage =
+    view === "lyrics" && Boolean(player.currentTrack) && !player.currentTrack?.hasLyrics;
   const backdropURL = player.currentTrack ? coverURL(player.currentTrack, "large") : "";
 
   useEffect(() => {
@@ -148,7 +150,7 @@ export function App() {
 
   return (
     <div
-      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""}`}
+      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""}`}
       style={themeStyle}
     >
       <div
@@ -160,6 +162,7 @@ export function App() {
       <Cava
         analyser={player.analyser}
         playing={player.isPlaying}
+        orbital={instrumentalStage}
       />
       <TransportRail player={player} tracks={tracks} />
       {player.currentTrack ? (
@@ -178,6 +181,7 @@ export function App() {
             currentTime={player.currentTime}
             duration={player.duration}
             isPlaying={player.isPlaying}
+            instrumental={instrumentalStage}
             getCurrentTime={player.getCurrentTime}
             onSeek={player.seek}
           />

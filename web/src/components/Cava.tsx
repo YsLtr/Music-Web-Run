@@ -1,8 +1,10 @@
+import type { CSSProperties } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 
 interface CavaProps {
   analyser: AnalyserNode | null;
   playing: boolean;
+  orbital: boolean;
 }
 
 const BAR_COUNT = 24;
@@ -16,7 +18,7 @@ const SILENCE_LEVEL = 0.006;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
 
-export function Cava({ analyser, playing }: CavaProps) {
+export function Cava({ analyser, playing, orbital }: CavaProps) {
   const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const levelsRef = useRef<Float32Array>(new Float32Array(BAR_COUNT));
   const activityRef = useRef(0);
@@ -90,7 +92,7 @@ export function Cava({ analyser, playing }: CavaProps) {
         if (Math.abs(shaped - rendered[index]) < 0.001) {
           continue;
         }
-        bar.style.transform = `scaleY(${shaped.toFixed(3)})`;
+        bar.style.setProperty("--cava-level", shaped.toFixed(3));
         rendered[index] = shaped;
       }
     };
@@ -130,21 +132,33 @@ export function Cava({ analyser, playing }: CavaProps) {
   const bars = Array.from({ length: BAR_COUNT }, (_, index) => (
     <span
       key={index}
-      ref={(element) => {
-        barRefs.current[index] = element;
-      }}
-      className="cava-bar"
-      style={{
-        left: `${step * (index + 0.72)}%`,
-        width: `${step * 0.5}%`,
-      }}
-    />
+      className="cava-spoke"
+      style={
+        {
+          "--cava-angle": `${((index + 0.5) * 360) / BAR_COUNT}deg`,
+        } as CSSProperties
+      }
+    >
+      <span
+        ref={(element) => {
+          barRefs.current[index] = element;
+        }}
+        className="cava-bar"
+        style={
+          {
+            "--cava-left": `${step * (index + 0.72)}%`,
+            "--cava-width": `${step * 0.5}%`,
+          } as CSSProperties
+        }
+      />
+    </span>
   ));
 
   return (
     <div
-      className={`cava-surface ${playing ? "is-playing" : ""}`}
+      className={`cava-surface ${playing ? "is-playing" : ""} ${orbital ? "is-orbital" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
+      data-cava-layout={orbital ? "orbit" : "floor"}
       data-cava-angle="17"
       data-cava-render="flat-backdrop-brightness"
       aria-hidden="true"

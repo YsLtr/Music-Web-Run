@@ -35,6 +35,8 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       app.style.setProperty("--vinyl-clearance", `${visible}px`);
       app.style.setProperty("--vinyl-center-y", `${progressBounds.top + progressBounds.height / 2 - appBounds.top}px`);
       app.style.setProperty("--vinyl-rail-edge", `${railBounds.right - appBounds.left}px`);
+      app.style.setProperty("--vinyl-stage-center-x", `${mainBounds.left + mainBounds.width / 2 - appBounds.left}px`);
+      app.style.setProperty("--vinyl-stage-center-y", `${mainBounds.top + mainBounds.height / 2 - appBounds.top}px`);
     };
 
     updateGeometry();
@@ -48,7 +50,15 @@ export function VinylPlayer({ track, isPlaying, view, onToggleView }: VinylPlaye
       window.cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", updateGeometry);
-      for (const property of ["--vinyl-size", "--vinyl-visible", "--vinyl-clearance", "--vinyl-center-y", "--vinyl-rail-edge"]) {
+      for (const property of [
+        "--vinyl-size",
+        "--vinyl-visible",
+        "--vinyl-clearance",
+        "--vinyl-center-y",
+        "--vinyl-rail-edge",
+        "--vinyl-stage-center-x",
+        "--vinyl-stage-center-y",
+      ]) {
         app.style.removeProperty(property);
       }
     };

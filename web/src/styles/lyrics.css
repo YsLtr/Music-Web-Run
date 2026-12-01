@@ -259,6 +259,37 @@
   line-height: 1.65;
 }
 
+.lyrics-instrumental-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.lyrics-instrumental-copy {
+  position: absolute;
+  right: 24px;
+  bottom: clamp(22px, 4.6vh, 50px);
+  left: 24px;
+  justify-content: flex-end;
+  width: min(460px, calc(100% - 48px));
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0;
+}
+
+.lyrics-instrumental-copy h2 {
+  margin-bottom: 5px;
+  font-size: clamp(14px, 1.35vw, 19px);
+  letter-spacing: -0.015em;
+}
+
+.lyrics-instrumental-copy p {
+  color: rgb(242 235 224 / 0.42);
+  font-size: 9px;
+  letter-spacing: 0.035em;
+}
+
 .lyrics-loading {
   display: flex;
   flex-direction: column;
@@ -466,6 +497,13 @@
 
   .lyric-line.is-active {
     transform: translateX(3px);
+  }
+
+  .lyrics-instrumental-copy {
+    right: 18px;
+    bottom: 18px;
+    left: 18px;
+    width: calc(100% - 36px);
   }
 
 }
