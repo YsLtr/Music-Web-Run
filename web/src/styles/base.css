@@ -16,7 +16,6 @@
   --secondary: #7ed2e6;
   --secondary-rgb: 126 210 230;
   --on-accent: #07171d;
-  --vinyl-clearance: var(--vinyl-visible, 0px);
   --rail-width: clamp(122px, 12.2vw, 188px);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
@@ -109,6 +108,7 @@ button:disabled {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
+  overflow: clip;
   isolation: isolate;
   background:
     radial-gradient(circle at 78% -18%, rgb(var(--accent-rgb) / 0.08), transparent 42%),
