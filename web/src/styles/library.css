@@ -246,29 +246,37 @@
 }
 
 .track-shell.is-queued .track-row {
-  border-color: rgb(var(--accent-rgb) / 0.18);
-  background:
-    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.14)),
-    rgb(8 12 14 / 0.18);
+  border-color: transparent;
+  background: transparent;
 }
 
 .track-shell.is-queued .track-row:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.track-shell.is-queued .track-row::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  z-index: -1;
+  border: 1px solid rgb(var(--accent-rgb) / 0.18);
+  border-radius: 10px;
+  background:
+    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.14)),
+    rgb(8 12 14 / 0.18);
+  pointer-events: none;
+}
+
+.track-shell.is-queued .track-row:hover::before {
   border-color: rgb(var(--accent-rgb) / 0.28);
   background:
     linear-gradient(90deg, rgb(var(--accent-rgb) / 0.09), rgb(var(--accent-rgb) / 0.18)),
     rgb(8 12 14 / 0.2);
 }
 
-.track-shell.is-queued + .track-shell.is-queued .track-row {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  border-top-color: transparent;
-}
-
-.track-shell.is-queued:has(+ .track-shell.is-queued) .track-row {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  border-bottom-color: transparent;
+.track-shell.is-queued .track-row.is-active::before {
+  border-color: rgb(var(--accent-rgb) / 0.26);
 }
 
 .track-row:focus-visible {
