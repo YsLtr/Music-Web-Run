@@ -1,3 +1,4 @@
+import type { CSSProperties } from "preact";
 import { formatTime } from "../lib/format";
 import type { Player } from "../hooks/usePlayer";
 import type { Track } from "../types";
@@ -179,14 +180,14 @@ function RailProgress({
       <span className="progress-spine" aria-hidden="true" />
       <span
         className="progress-fill"
-        style={horizontal ? { width: `${progress * 100}%` } : { height: `${progress * 100}%` }}
+        style={{ "--progress-value": `${progress * 100}%` } as CSSProperties}
         aria-hidden="true"
       >
         <span className="progress-head" />
       </span>
       <span className="progress-ticks" aria-hidden="true">
         {Array.from({ length: 9 }, (_, index) => (
-          <i key={index} />
+          <i key={index} style={{ "--tick": index } as CSSProperties} />
         ))}
       </span>
     </div>

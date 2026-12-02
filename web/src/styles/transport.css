@@ -1,15 +1,37 @@
+@property --progress-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 180deg;
+}
+
 .transport-rail {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 0;
   z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: var(--rail-width);
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
   padding: 25px 12px 16px;
   border-right: 1px solid var(--line);
+  border-top: 0 solid transparent;
+  border-radius: 0;
   background:
     radial-gradient(circle at 50% 105%, rgb(var(--accent-rgb) / 0.08), transparent 36%),
     linear-gradient(180deg, rgb(21 24 26 / 0.84), rgb(12 14 16 / 0.9));
+  transition:
+    top 620ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out),
+    padding 620ms var(--ease-out),
+    border-radius 620ms var(--ease-out),
+    border-right-width 320ms var(--ease-out),
+    border-top-width 320ms var(--ease-out),
+    border-color 320ms var(--ease-out);
 }
 
 .transport-rail::after {
@@ -21,16 +43,20 @@
   width: 1px;
   pointer-events: none;
   background: linear-gradient(180deg, transparent, rgb(var(--secondary-rgb) / 0.1) 20%, transparent 88%);
+  transition: opacity 320ms var(--ease-out);
 }
 
 .rail-controls {
-  display: grid;
-  grid-template-columns: 32px 56px 32px;
+  display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
   gap: 8px;
   width: 100%;
+  height: 56px;
+  transition:
+    gap 620ms var(--ease-out),
+    height 620ms var(--ease-out);
 }
 
 .transport-play,
@@ -43,6 +69,8 @@
     color 180ms var(--ease-out),
     background 180ms var(--ease-out),
     border-color 180ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out),
     transform 220ms var(--ease-out),
     box-shadow 220ms var(--ease-out);
 }
@@ -125,17 +153,43 @@
   justify-content: space-between;
   flex: 0 0 auto;
   width: min(100%, 88px);
-  margin-top: 16px;
+  max-height: 24px;
+  margin: 16px auto 0;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.09em;
+  overflow: hidden;
+  transition:
+    width 620ms var(--ease-out),
+    margin 620ms var(--ease-out),
+    max-height 520ms var(--ease-out),
+    opacity 320ms var(--ease-out),
+    font-size 620ms var(--ease-out),
+    letter-spacing 620ms var(--ease-out);
 }
 
-.rail-scrub,
+.rail-scrub {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  transition:
+    flex-grow 620ms var(--ease-out),
+    margin-top 620ms var(--ease-out);
+}
+
 .rail-scrub-main {
-  display: contents;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  transition:
+    flex-grow 620ms var(--ease-out),
+    gap 620ms var(--ease-out);
 }
 
 .rail-vinyl-slot {
@@ -144,12 +198,19 @@
 
 .vertical-progress {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   width: min(100%, 82px);
   min-height: 74px;
   margin: 12px 0 18px;
   cursor: ns-resize;
   touch-action: none;
+  transition:
+    flex-grow 620ms var(--ease-out),
+    flex-basis 620ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out),
+    min-height 620ms var(--ease-out),
+    margin 620ms var(--ease-out);
 }
 
 .vertical-progress.is-disabled {
@@ -160,28 +221,42 @@
 .progress-spine {
   position: absolute;
   top: 0;
-  bottom: 0;
   left: 50%;
   width: 1px;
+  height: 100%;
+  margin-left: -0.5px;
   background: rgb(242 235 224 / 0.095);
-  transform: translateX(-50%);
+  transition:
+    top 620ms var(--ease-out),
+    left 620ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out),
+    margin 620ms var(--ease-out);
 }
 
 .progress-fill {
+  --progress-angle: 180deg;
   position: absolute;
   top: 0;
   left: 50%;
   width: 2px;
+  height: var(--progress-value, 0%);
   min-height: 2px;
+  margin-left: -1px;
   border-radius: 2px;
-  background: linear-gradient(180deg, rgb(var(--secondary-rgb) / 0.8), var(--accent));
-  transform: translateX(-50%);
-  transition: height 130ms linear;
+  background: linear-gradient(var(--progress-angle), rgb(var(--secondary-rgb) / 0.8), var(--accent));
+  transition:
+    top 620ms var(--ease-out),
+    left 620ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out),
+    margin 620ms var(--ease-out),
+    --progress-angle 620ms var(--ease-out);
 }
 
 .progress-head {
   position: absolute;
-  bottom: -4px;
+  top: 100%;
   left: 50%;
   width: 9px;
   height: 9px;
@@ -189,29 +264,37 @@
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 15px rgb(var(--accent-rgb) / 0.46);
-  transform: translateX(-50%);
-  transition: transform 160ms var(--ease-out);
+  transform: translate(-50%, -50%);
+  transition:
+    top 620ms var(--ease-out),
+    left 620ms var(--ease-out),
+    transform 160ms var(--ease-out);
 }
 
 .vertical-progress:not(.is-disabled):hover .progress-head {
-  transform: translateX(-50%) scale(1.25);
+  transform: translate(-50%, -50%) scale(1.25);
 }
 
 .progress-ticks {
   position: absolute;
-  inset: 3px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
+  inset: 0;
   pointer-events: none;
 }
 
 .progress-ticks i {
+  position: absolute;
+  top: calc(var(--tick, 0) * 12.5%);
+  left: 50%;
   display: block;
   width: 13px;
   height: 1px;
   background: rgb(242 235 224 / 0.075);
+  transform: translate(-50%, -50%);
+  transition:
+    top 620ms var(--ease-out),
+    left 620ms var(--ease-out),
+    width 620ms var(--ease-out),
+    height 620ms var(--ease-out);
 }
 
 .progress-ticks i:nth-child(3n + 1) {
@@ -229,6 +312,7 @@
 }
 
 .vertical-progress.is-horizontal {
+  flex: 0 0 26px;
   width: 100%;
   height: 26px;
   min-height: 0;
@@ -238,47 +322,44 @@
 
 .vertical-progress.is-horizontal .progress-spine {
   top: 50%;
-  right: 0;
-  bottom: auto;
   left: 0;
-  width: auto;
+  width: 100%;
   height: 1px;
-  transform: translateY(-50%);
+  margin-top: -0.5px;
+  margin-left: 0;
 }
 
 .vertical-progress.is-horizontal .progress-fill {
+  --progress-angle: 90deg;
   top: 50%;
-  bottom: auto;
   left: 0;
-  width: 0;
+  width: var(--progress-value, 0%);
   height: 3px;
   min-width: 2px;
   min-height: 0;
+  margin-top: -1.5px;
+  margin-left: 0;
   border-radius: 3px;
-  transform: translateY(-50%);
-  transition: width 130ms linear;
 }
 
 .vertical-progress.is-horizontal .progress-head {
   top: 50%;
-  right: -4px;
-  bottom: auto;
-  left: auto;
-  transform: translateY(-50%);
+  left: 100%;
+  transform: translate(-50%, -50%);
 }
 
 .vertical-progress.is-horizontal:not(.is-disabled):hover .progress-head {
-  transform: translateY(-50%) scale(1.25);
+  transform: translate(-50%, -50%) scale(1.25);
 }
 
 .vertical-progress.is-horizontal .progress-ticks {
-  inset: 0 3px;
-  flex-direction: row;
-  align-items: center;
+  inset: 0;
 }
 
 .vertical-progress.is-horizontal .progress-ticks i,
 .vertical-progress.is-horizontal .progress-ticks i:nth-child(3n + 1) {
+  top: 50%;
+  left: calc(var(--tick, 0) * 12.5%);
   width: 1px;
   height: 7px;
 }
@@ -294,9 +375,17 @@
   flex: 0 0 auto;
   width: 100%;
   min-height: 52px;
+  max-height: 120px;
   margin-bottom: 8px;
   gap: 2px;
+  overflow: hidden;
   text-align: center;
+  transition:
+    min-height 520ms var(--ease-out),
+    max-height 520ms var(--ease-out),
+    margin 520ms var(--ease-out),
+    opacity 320ms var(--ease-out),
+    transform 520ms var(--ease-out);
 }
 
 .rail-now-kicker {
@@ -330,11 +419,17 @@
 }
 
 .rail-index {
+  max-height: 24px;
   margin-top: 7px;
   color: rgb(133 139 141 / 0.6);
   font-size: 6px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.18em;
+  overflow: hidden;
+  transition:
+    max-height 520ms var(--ease-out),
+    margin 520ms var(--ease-out),
+    opacity 320ms var(--ease-out);
 }
 
 @media (max-width: 1100px) {
@@ -343,7 +438,6 @@
   }
 
   .rail-controls {
-    grid-template-columns: 26px 48px 26px;
     gap: 4px;
   }
 
@@ -369,7 +463,6 @@
   }
 
   .rail-controls {
-    grid-template-columns: 22px 42px 22px;
     gap: 2px;
   }
 
@@ -395,7 +488,12 @@
 
   .rail-clock,
   .rail-now {
-    display: none;
+    min-height: 0;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    overflow: hidden;
+    pointer-events: none;
   }
 
   .vertical-progress {
@@ -415,7 +513,6 @@
   }
 
   .rail-controls {
-    grid-template-columns: 19px 34px 19px;
     gap: 2px;
   }
 
@@ -448,7 +545,10 @@
   }
 
   .rail-index {
-    display: none;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
@@ -458,17 +558,27 @@
   }
 
   .rail-now {
-    display: none;
+    min-height: 0;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .rail-index {
-    display: none;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
 @media (max-height: 570px) {
   .rail-clock {
-    display: none;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .vertical-progress {
@@ -480,27 +590,28 @@
 
 @media (max-width: 760px) and (orientation: portrait) {
   .app-shell.is-portrait-mobile .transport-rail {
-    display: grid;
-    grid-template-columns: 52px minmax(0, 1fr) 52px;
-    grid-template-rows: auto auto;
-    align-items: stretch;
-    gap: 8px;
+    top: calc(100% - var(--dock-height));
+    left: 0;
+    width: 100%;
+    height: var(--dock-height);
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0;
     padding: 8px 14px calc(9px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--line);
-    border-right: 0;
+    border-top-width: 1px;
+    border-top-color: var(--line);
+    border-right-width: 0;
+    border-right-color: transparent;
+    border-radius: 16px 16px 0 0;
   }
 
   .app-shell.is-portrait-mobile .transport-rail::after {
-    display: none;
+    opacity: 0;
   }
 
   .app-shell.is-portrait-mobile .rail-controls {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     gap: 20px;
+    height: 52px;
     width: 100%;
   }
 
@@ -524,45 +635,58 @@
     height: 17px;
   }
 
-  .app-shell.is-portrait-mobile .rail-scrub {
-    display: contents;
-  }
-
   .app-shell.is-portrait-mobile .rail-vinyl-slot {
-    grid-column: 1;
-    grid-row: 1;
+    position: absolute;
+    top: 8px;
+    left: 14px;
     display: block;
     width: 52px;
     height: 52px;
-    align-self: center;
-    justify-self: start;
+  }
+
+  .app-shell.is-portrait-mobile .rail-scrub {
+    flex: 0 0 auto;
+    margin-top: 6px;
   }
 
   .app-shell.is-portrait-mobile .rail-scrub-main {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
+    flex: 0 0 auto;
     justify-content: center;
-    min-width: 0;
     gap: 3px;
   }
 
   .app-shell.is-portrait-mobile .rail-clock {
     display: flex;
     width: 100%;
+    max-height: 24px;
     margin: 0;
+    padding: 0 2px;
+    opacity: 1;
     font-size: 8px;
     letter-spacing: 0.07em;
   }
 
-  .app-shell.is-portrait-mobile .vertical-progress.is-horizontal {
+  .app-shell.is-portrait-mobile .vertical-progress {
+    flex: 0 0 24px;
+    width: 100%;
     height: 24px;
+    min-height: 0;
+    margin: 0;
   }
 
-  .app-shell.is-portrait-mobile .rail-now,
+  .app-shell.is-portrait-mobile .rail-now {
+    min-height: 0;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px);
+  }
+
   .app-shell.is-portrait-mobile .rail-index {
-    display: none;
+    max-height: 0;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
   }
 }

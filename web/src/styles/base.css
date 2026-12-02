@@ -102,9 +102,9 @@ button:disabled {
   --secondary: #7ed2e6;
   --secondary-rgb: 126 210 230;
   --on-accent: #07171d;
+  --dock-height: calc(114px + env(safe-area-inset-bottom, 0px));
   position: relative;
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  display: block;
   width: 100%;
   height: 100dvh;
   overflow: hidden;
@@ -146,14 +146,22 @@ button:disabled {
 }
 
 .main-stage {
-  position: relative;
-  z-index: 3;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--rail-width);
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  z-index: 3;
   border-left: 1px solid rgb(255 255 255 / 0.015);
+  transition:
+    left 620ms var(--ease-out),
+    bottom 620ms var(--ease-out),
+    border-color 320ms var(--ease-out);
 }
 
 .eyebrow {
@@ -291,20 +299,10 @@ button:disabled {
 }
 
 @media (max-width: 760px) and (orientation: portrait) {
-  .app-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .main-stage {
-    grid-column: 1;
-    grid-row: 1;
-    border-left: 0;
-  }
-
-  .transport-rail {
-    grid-column: 1;
-    grid-row: 2;
+  .app-shell.is-portrait-mobile .main-stage {
+    left: 0;
+    bottom: var(--dock-height);
+    border-left-color: transparent;
   }
 }
 
