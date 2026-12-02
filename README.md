@@ -1,6 +1,6 @@
 # Music-Web-Run · 音乐网页跑
 
-**MWR** · **音页** · 当前版本：`0.2.0`
+**MWR** · **音页** · 当前版本：`0.2.1`
 
 音乐网页跑（Music-Web-Run，缩写 MWR，简称音页）是一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
 
@@ -56,7 +56,7 @@
 
 ## 下载
 
-前往 [GitHub Releases](https://github.com/YsLtr/Music-Web-Run/releases) 下载 `v0.2.0` 或更新版本的静态二进制：
+前往 [GitHub Releases](https://github.com/YsLtr/Music-Web-Run/releases) 下载 `v0.2.1` 或更新版本的静态二进制：
 
 | 架构 | 文件 |
 | --- | --- |
@@ -305,23 +305,23 @@ cd ..
 
 ## 发布
 
-GitHub Actions 工作流位于 `.github/workflows/release.yml`。推送形如 `v0.2.0` 的标签会：
+GitHub Actions 工作流位于 `.github/workflows/release.yml`。推送形如 `v0.2.1` 的标签会：
 
 1. 使用 `web/package-lock.json` 构建前端资源。
 2. 交叉编译 Linux `amd64`、`arm64` 和 `armv7` 静态二进制。
 3. 生成 `SHA256SUMS` 并创建对应 GitHub Release。
 
-发布 `v0.2.0`：
+发布 `v0.2.1`：
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 本地手动构建同一组版本：
 
 ```bash
-make VERSION=0.2.0 build-all
+make build-all
 ```
 
 ## 资源与安全
