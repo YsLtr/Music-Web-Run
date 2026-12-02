@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { audioURL, coverURL, recordPlay } from "../lib/api";
 import { prefetchLyrics } from "../lib/lyrics";
+import {
+  cancelNextPrefetch,
+  isNextPrefetchEnabled,
+  scheduleNextPrefetch,
+} from "../lib/prefetch";
+import { queueForIndex, resolveNextIndex } from "../lib/queue";
 import type { Track } from "../types";
 
 interface AudioContextConstructor {
@@ -105,11 +111,13 @@ export function usePlayer(
   const [previousTrack, setPreviousTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
+  const [playbackReady, setPlaybackReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
   const [audioGraph, setAudioGraph] = useState<AudioGraphMode>("none");
+  const [prefetchEnabled] = useState(isNextPrefetchEnabled);
 
   const tracksRef = useRef(tracks);
   const playlistRef = useRef<number[]>(playlistIndices);
@@ -386,6 +394,7 @@ export function usePlayer(
       }
       clearLoadGuard();
       const retry = retryRef.current;
+      setPlaybackReady(false);
       if (kind === "autoplay") {
         cancelRetry();
         setError("浏览器阻止了自动播放，请再次点击播放按钮");
@@ -482,6 +491,7 @@ export function usePlayer(
       setCurrentTime(0);
       setDuration(0);
       setError(null);
+      setPlaybackReady(false);
       setBuffering(autoplay);
       const source = audioURL(track);
       currentSrcRef.current = source;
@@ -521,26 +531,20 @@ export function usePlayer(
   }, [armLoadGuard, audio, cancelRetry, ensureAudioGraph, playTrack, startPlayback]);
 
   const queueFor = useCallback((index: number) => {
-    const playlist = playlistRef.current;
-    if (index >= 0 && playlist.includes(index)) {
-      return playlist;
-    }
-    return allIndicesRef.current;
+    return queueForIndex(index, playlistRef.current, allIndicesRef.current);
   }, []);
 
   const next = useCallback(() => {
-    const list = tracksRef.current;
-    if (list.length === 0) {
+    const index = resolveNextIndex(
+      currentIndexRef.current,
+      playlistRef.current,
+      allIndicesRef.current,
+    );
+    if (index < 0) {
       return;
     }
-    const queue = queueFor(currentIndexRef.current);
-    if (queue.length === 0) {
-      return;
-    }
-    const position = queue.indexOf(currentIndexRef.current);
-    const index = queue[(position + 1 + queue.length) % queue.length];
     playTrack(index, true);
-  }, [playTrack, queueFor]);
+  }, [playTrack]);
 
   const previous = useCallback(() => {
     const list = tracksRef.current;
@@ -556,6 +560,24 @@ export function usePlayer(
     const index = queue[(position - 1 + queue.length) % queue.length];
     playTrack(index, true);
   }, [playTrack, queueFor]);
+
+  useEffect(() => {
+    if (!prefetchEnabled || !playbackReady || buffering) {
+      cancelNextPrefetch();
+      return;
+    }
+    const nextIndex = resolveNextIndex(
+      currentIndexRef.current,
+      playlistRef.current,
+      allIndicesRef.current,
+    );
+    if (nextIndex < 0 || nextIndex === currentIndexRef.current) {
+      cancelNextPrefetch();
+      return;
+    }
+    scheduleNextPrefetch(tracksRef.current[nextIndex]);
+    return () => cancelNextPrefetch();
+  }, [buffering, currentIndex, playbackReady, playlistIndices, prefetchEnabled, tracks]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -581,6 +603,7 @@ export function usePlayer(
     const onPlay = () => {
       setIsPlaying(true);
       setBuffering(false);
+      setPlaybackReady(false);
       clearLoadGuard();
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = "playing";
@@ -591,6 +614,7 @@ export function usePlayer(
     };
     const onPause = () => {
       setIsPlaying(false);
+      setPlaybackReady(false);
       if (!retryingRef.current) {
         setBuffering(false);
         clearLoadGuard();
@@ -607,6 +631,7 @@ export function usePlayer(
       retryRef.current.attempts = 0;
       retryingRef.current = false;
       setBuffering(false);
+      setPlaybackReady(true);
       setError(null);
       const track = tracksRef.current[currentIndexRef.current];
       if (track && reportedPlayRef.current !== track.id) {
@@ -617,6 +642,7 @@ export function usePlayer(
     };
     const onWaiting = () => {
       setBuffering(true);
+      setPlaybackReady(false);
       if (!audio.paused && audio.readyState < HTMLMediaElement.HAVE_METADATA) {
         armLoadGuard(requestRef.current);
       }
@@ -641,12 +667,14 @@ export function usePlayer(
     const onReady = () => clearLoadGuard();
     const onEnded = () => {
       clearLoadGuard();
+      setPlaybackReady(false);
       next();
     };
     const onError = () => {
       if (currentSrcRef.current && audio.currentSrc && audio.currentSrc !== currentSrcRef.current) {
         return;
       }
+      setPlaybackReady(false);
       console.error("audio element error", audio.error);
       const kind = classifyMediaError(audio);
       if (!kind) {

@@ -1,0 +1,288 @@
+import type { Track } from "../types";
+import { audioURL, coverURL } from "./api";
+import { prefetchLyrics } from "./lyrics";
+
+const AUDIO_PREFIX_BYTES = 256 * 1024;
+const PREFETCH_DELAY_MS = 1500;
+const AUDIO_SETTLE_DELAY_MS = 300;
+const AUDIO_TIMEOUT_MS = 12000;
+const FAILURE_COOLDOWN_MS = 30000;
+
+type PrefetchMode = "all" | "noaudio" | "off";
+
+interface NetworkInformationLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+function loadPrefetchMode(): PrefetchMode {
+  if (typeof window === "undefined") {
+    return "all";
+  }
+  try {
+    const value = new URLSearchParams(window.location.search).get("prefetch")?.trim().toLowerCase();
+    if (value === "0" || value === "off" || value === "false") {
+      return "off";
+    }
+    if (value === "noaudio" || value === "cover" || value === "cover,lyrics") {
+      return "noaudio";
+    }
+  } catch {}
+  return "all";
+}
+
+const prefetchMode = loadPrefetchMode();
+const audioPrefetchEnabled = prefetchMode === "all";
+const completed = new Set<string>();
+const failedAudioAt = new Map<string, number>();
+
+let target: Track | null = null;
+let targetKey = "";
+let timer = 0;
+let activeController: AbortController | null = null;
+
+function trackKey(track: Track): string {
+  return `${track.id}@${track.revision}`;
+}
+
+function networkInformation(): NetworkInformationLike | undefined {
+  if (typeof navigator === "undefined") {
+    return undefined;
+  }
+  return (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+}
+
+function saveDataEnabled(): boolean {
+  return networkInformation()?.saveData === true;
+}
+
+function slowNetwork(): boolean {
+  const connection = networkInformation();
+  if (!connection) {
+    return false;
+  }
+  return (
+    connection.saveData === true ||
+    connection.effectiveType === "slow-2g" ||
+    connection.effectiveType === "2g"
+  );
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function clearTimer(): void {
+  if (timer) {
+    window.clearTimeout(timer);
+    timer = 0;
+  }
+}
+
+function abortActive(): void {
+  const controller = activeController;
+  activeController = null;
+  controller?.abort();
+}
+
+function cancelScheduled(): void {
+  clearTimer();
+  abortActive();
+}
+
+function arm(): void {
+  clearTimer();
+  if (!target || targetKey === "" || prefetchMode === "off" || saveDataEnabled()) {
+    return;
+  }
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return;
+  }
+  if (completed.has(targetKey)) {
+    return;
+  }
+  const failedAt = failedAudioAt.get(targetKey);
+  if (failedAt && Date.now() - failedAt < FAILURE_COOLDOWN_MS) {
+    return;
+  }
+  const scheduled = target;
+  timer = window.setTimeout(() => {
+    timer = 0;
+    void run(scheduled);
+  }, PREFETCH_DELAY_MS);
+}
+
+export function isNextPrefetchEnabled(): boolean {
+  return prefetchMode !== "off";
+}
+
+export function scheduleNextPrefetch(track: Track | null | undefined): void {
+  if (!track || prefetchMode === "off") {
+    cancelNextPrefetch();
+    return;
+  }
+  const key = trackKey(track);
+  if (key === targetKey && (timer || activeController || completed.has(key))) {
+    return;
+  }
+  cancelScheduled();
+  target = track;
+  targetKey = key;
+  arm();
+}
+
+export function cancelNextPrefetch(): void {
+  cancelScheduled();
+  target = null;
+  targetKey = "";
+}
+
+async function run(track: Track): Promise<void> {
+  const key = trackKey(track);
+  if (prefetchMode === "off" || targetKey !== key || saveDataEnabled()) {
+    return;
+  }
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return;
+  }
+  if (completed.has(key)) {
+    return;
+  }
+  const failedAt = failedAudioAt.get(key);
+  if (failedAt && Date.now() - failedAt < FAILURE_COOLDOWN_MS) {
+    return;
+  }
+
+  const controller = new AbortController();
+  activeController = controller;
+  const timeout = window.setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
+  try {
+    if (track.hasCover) {
+      void prefetchCover(track, controller.signal);
+    }
+    prefetchLyrics(track);
+
+    await delay(AUDIO_SETTLE_DELAY_MS);
+    if (controller.signal.aborted) {
+      return;
+    }
+
+    if (audioPrefetchEnabled && !slowNetwork()) {
+      const ok = await prefetchAudioPrefix(track, controller.signal);
+      if (!ok) {
+        throw new Error("audio prefix prefetch failed");
+      }
+    }
+
+    if (activeController === controller && !controller.signal.aborted) {
+      completed.add(key);
+    }
+  } catch (error) {
+    if (!isAbortError(error) || activeController === controller) {
+      failedAudioAt.set(key, Date.now());
+    }
+  } finally {
+    window.clearTimeout(timeout);
+    if (activeController === controller) {
+      activeController = null;
+    }
+  }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+async function prefetchCover(track: Track, signal: AbortSignal): Promise<void> {
+  try {
+    const response = await fetch(coverURL(track, "large"), {
+      cache: "default",
+      signal,
+    });
+    if (!response.ok || !response.body) {
+      if (response.body) {
+        await response.body.cancel().catch(() => undefined);
+      }
+      return;
+    }
+    const contentType = response.headers.get("Content-Type")?.toLowerCase() ?? "";
+    if (contentType.startsWith("text/html")) {
+      await response.body.cancel().catch(() => undefined);
+      return;
+    }
+    const reader = response.body.getReader();
+    try {
+      while (!(await reader.read()).done) {}
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+  } catch {}
+}
+
+async function prefetchAudioPrefix(track: Track, signal: AbortSignal): Promise<boolean> {
+  const size = Math.min(AUDIO_PREFIX_BYTES, Math.max(0, Math.trunc(track.bytes)));
+  if (size <= 0) {
+    return false;
+  }
+
+  const response = await fetch(audioURL(track), {
+    headers: {
+      Range: `bytes=0-${size - 1}`,
+    },
+    cache: "default",
+    signal,
+  });
+
+  if (response.status !== 206 && response.status !== 200) {
+    if (response.body) {
+      await response.body.cancel().catch(() => undefined);
+    }
+    return false;
+  }
+  const contentType = response.headers.get("Content-Type")?.toLowerCase() ?? "";
+  if (contentType.startsWith("text/html")) {
+    if (response.body) {
+      await response.body.cancel().catch(() => undefined);
+    }
+    return false;
+  }
+  const contentRange = response.headers.get("Content-Range")?.toLowerCase() ?? "";
+  if (response.status === 206 && contentRange && !contentRange.startsWith("bytes 0-")) {
+    if (response.body) {
+      await response.body.cancel().catch(() => undefined);
+    }
+    return false;
+  }
+  if (!response.body) {
+    return false;
+  }
+
+  const reader = response.body.getReader();
+  let received = 0;
+  try {
+    while (received < size) {
+      const chunk = await reader.read();
+      if (chunk.done) {
+        break;
+      }
+      received += chunk.value.byteLength;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  return received > 0;
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      clearTimer();
+      abortActive();
+      return;
+    }
+    arm();
+  });
+  window.addEventListener("pagehide", cancelNextPrefetch);
+}
