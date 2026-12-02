@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -355,12 +356,49 @@ func writeJSON(w http.ResponseWriter, r *http.Request, status int, value any) {
 		http.Error(w, `{"error":"failed to encode response"}`, http.StatusInternalServerError)
 		return
 	}
+	if len(data) >= 1024 && r.Header.Get("Range") == "" {
+		w.Header().Add("Vary", "Accept-Encoding")
+		if acceptsGzip(r) {
+			var compressed bytes.Buffer
+			writer := gzip.NewWriter(&compressed)
+			_, writeErr := writer.Write(data)
+			closeErr := writer.Close()
+			if writeErr == nil && closeErr == nil {
+				data = compressed.Bytes()
+				w.Header().Set("Content-Encoding", "gzip")
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
 	}
+}
+
+func acceptsGzip(r *http.Request) bool {
+	for _, entry := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
+		fields := strings.Split(entry, ";")
+		encoding := strings.TrimSpace(fields[0])
+		if encoding != "gzip" && encoding != "*" {
+			continue
+		}
+		quality := 1.0
+		for _, parameter := range fields[1:] {
+			parameter = strings.TrimSpace(parameter)
+			if !strings.HasPrefix(parameter, "q=") {
+				continue
+			}
+			if parsed, err := strconv.ParseFloat(strings.TrimPrefix(parameter, "q="), 64); err == nil {
+				quality = parsed
+			}
+		}
+		if quality > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func audioContentType(extension string) string {
