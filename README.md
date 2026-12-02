@@ -4,27 +4,29 @@
 
 音乐网页跑（Music-Web-Run，缩写 MWR，简称音页）是一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
 
-当前测试环境在 7 首曲目的曲库下测得服务端 RSS 约 **16 MiB**，低于 50 MB 目标。浏览器端生产包约 **56 KB JS + 43 KB CSS**（gzip 约 20.6 KB + 9.6 KB）。
+当前测试环境在 9 首曲目的曲库下测得服务端 RSS 约 **16 MiB**，低于 50 MB 目标。浏览器端生产包约 **56 KB JS + 43 KB CSS**（gzip 约 20.6 KB + 9.6 KB）。
 
 ## 功能
 
 - 扫描本地音乐目录，读取标题、艺术家、专辑、内嵌封面和内嵌 LRC。
 - 无内嵌封面时使用固定 DOM/CSS 占位模板，不发起占位图片请求；`/api/tracks/*/cover` 只返回真实封面。
+- 系统媒体控件只在曲目有真实封面时附带封面图，避免把占位资源暴露给 Media Session。
 - 进入页面只请求静态资源、曲库列表和真实封面；选中歌曲后才请求音频。
 - 支持 HTTP Range，适合浏览器拖动进度和 CDN 分片回源。
-- 音频加载区分网络、解码和格式错误；CDN 冷启动失败时自动退避重试，并避免切歌后的旧错误覆盖新曲目。
+- 音频加载区分网络、解码和格式错误：首包 25 秒无进展或 CDN 冷启动失败时最多重试 2 次，并尽量保留原播放进度；解码或格式不支持直接提示、不重试；切歌后的旧错误不会覆盖新曲目。
 - 左侧竖向播放进度条；桌面宽度下唱片尺寸取其可视高度的 2/3，并与进度条中心对齐。
 - 列表与歌词页在宽屏最多露出唱片 2/5，并随主内容区变窄连续收缩至约 1/5；切换视图时位置和尺寸保持不变，内容安全区按实际露出宽度计算。
-- 窄屏会把唱片限制在主区域宽度的 56% 以内，并为歌词和列表预留唱片安全区。
+- 唱片尺寸始终受主区域宽度约束：普通布局不超过 56%，竖屏 dock 布局不超过 58% 且受主区域高度 42% 与 320px 上限约束；列表和歌词会预留实际露出的唱片安全区。
 - 点击唱片切换歌词视图。全应用背景使用当前封面的模糊色层，列表与歌词切换时保持同一头部尺度。
-- 手机竖屏下播放控制沿用侧边栏的半透明外观移到底部：按钮独占一行，进度条横向显示，左侧缩小唱片可进入歌词页；无歌词时同一张唱片放大并移动到歌词区中心，返回时缩回底栏；CAVA 保持原有 24 条样式，仅旋转为沿右侧竖排并从右向左伸展。
+- 手机竖屏下播放控制从左侧播放条平滑变形为底部 dock，沿用半透明外观：按钮独占一行，进度条横向显示，左侧缩小唱片可进入歌词页；无歌词时同一张唱片放大并移动到歌词区中心，返回时缩回底栏；CAVA 保持原有 24 条样式，仅旋转为沿右侧竖排并从右向左伸展。
 - 曲目行左划按滑动顺序加入播放列表，整行保持左移，左移距离随视口缩放并由列表安全区预留，左侧编号改为加粗的播放顺序；已在列表中的曲目再次左划会重新加入并移到末尾。右划整行归位并移出，右侧箭头也可点击移出，剩余序号实时重排。
-- 播放列表按曲目 ID 和顺序保存在浏览器 `localStorage`，刷新或重新打开页面后自动恢复。
+- 播放列表按曲目 ID 去重并保持顺序保存在浏览器 `localStorage`，刷新或重新打开页面后自动恢复；存储不可用时静默降级为会话内列表。
 - 音乐列表的滚动位置保存在当前单页会话内，切换到歌词界面再返回时不会回到顶部。
-- 右上角按钮为播放列表入口，按列表顺序从第一首开始播放；播放列表为空时按钮禁用。
+- 右上角按钮在播放列表非空时作为列表入口，按列表顺序从第一首开始播放；列表为空时回退为“播放全部”，从当前筛选结果的第一首开始。
 - 播放顺序跟随当前歌曲：当前歌曲在播放列表中时按列表顺序前进，否则按全部歌曲顺序前进。
 - 页面不保留全局顶栏和列表列头；列表摘要只显示歌曲数与曲库大小，曲目副标题仅显示艺术家。
 - 曲目行不显示底部横线，以留白和悬浮底色区分层级。
+- 触屏设备不应用 hover 效果；搜索、播放按钮、曲目行和进度条滑块只在 `hover: hover` 且精细指针设备上显示悬浮反馈。窄屏播放全部按钮隐藏文字，播放列表数量以按钮右上角角标显示。
 - 动态主题从封面整体平均色提取，默认无歌曲时使用音页蓝主题；浏览器标签图标中心色同步当前主题，并保留同色系的静态 `favicon.ico` 兜底。
 - CAVA 风格频谱由 Web Audio API 生成，在列表与歌词页全局显示，倾角 17°，以低透明度作为环境层。支持 `captureStream()` 的浏览器使用旁路分析，可听播放仍走原生媒体通路；不支持时回退到 `createMediaElementSource()`。
 - CAVA 保持平面与整体一致的半透明，不使用透视、色散或上下渐变；通过 `screen` 混合均匀提高下方模糊封面的亮度与可识别性。
@@ -34,7 +36,7 @@
 - CAVA 默认开启；可在 URL 加 `?cava=0`（或 `?cava=off`）关闭频谱，播放完全走原生媒体通路。不提供划动判定；歌词文字不可选中，拖动时不会误选。
 - 歌词滚动期间暂停行悬浮反馈，滚动停止后恢复，避免悬浮命中与滚动竞争。
 - 歌词悬浮只命中文字本身；同步由 `requestAnimationFrame` 逐帧读取真实 `audio.currentTime` 驱动。到达下一行时间戳时，当前行与高亮立即切换，同一次事件循环内启动一次滚动动画；高亮是立即动作，滚动是动画动作，滚动动画以新行落到唱片中心为结束状态，不会持续滚动。对齐不使用容差、固定提前量或任何预设时间值。
-- 加载骨架与实际曲目列表共用同一个居中容器、行高和响应式六列网格，加载完成时不会发生位置跳动。
+- 加载骨架与实际曲目列表共用同一个居中容器、行高和响应式网格（宽屏六列，窄屏按断点降为五列或四列），加载完成时不会发生位置跳动。
 - 已移除装饰网格、全屏暗角、滚动渐隐和唱片阴影模糊，只保留背景封面所需的一层模糊与可读性遮罩。
 - 支持键盘：`Space`/`K` 播放暂停，`←`/`→` 快退快进，`P`/`N` 上一首/下一首，`L` 歌词，`Esc` 返回曲库。
 
@@ -43,6 +45,7 @@
 - **服务端：Go 标准库 + `dhowden/tag` + `golang.org/x/image`**
   - 单文件部署，无 CGO，交叉编译方便。
   - 元数据扫描、封面缓存、LRC 缓存、Range 串流都在一个进程内完成。
+  - WAV 的 `LIST/INFO`/ID3 与 WEBA（WebM 容器）的 EBML 标签/附件由内置解析器读取，失败时回退到通用标签读取器。
   - 音频从不整段读入服务端内存。
 - **前端：Preact + Vite + 原生 DOM/CSS**
   - 运行时不是 SvelteKit/Next 之类的 Node 服务。
@@ -92,13 +95,13 @@ make build-all
 
 ## 配置
 
-命令行参数均有对应的 `MWR_*` 环境变量。
+除 `-version` 外，命令行参数均有对应的 `MWR_*` 环境变量。
 
 | 参数 | 环境变量 | 默认值 |
 | --- | --- | --- |
 | `-addr` | `MWR_ADDR` | `0.0.0.0:8090` |
-| `-music` | `MWR_MUSIC_DIR` | `~/Music`、`~/音乐`、`~/music` 中第一个存在的目录 |
-| `-cache` | `MWR_CACHE_DIR` | `~/.cache/mwr` |
+| `-music` | `MWR_MUSIC_DIR` | `~/Music`、`~/音乐`、`~/music` 中第一个存在的目录；都不存在时使用 `music` |
+| `-cache` | `MWR_CACHE_DIR` | `$XDG_CACHE_HOME/mwr`，未设置时 `~/.cache/mwr` |
 | `-name` | `MWR_APP_NAME` | `音乐网页跑` |
 | `-base-path` | `MWR_BASE_PATH` | `/` |
 | `-cors-origin` | `MWR_CORS_ORIGIN` | `*` |
@@ -110,6 +113,8 @@ make build-all
 | `-warm-concurrency` | `MWR_WARM_CONCURRENCY` | `1` |
 | `-warm-timeout` | `MWR_WARM_TIMEOUT` | `10m` |
 | `-log-level` | `MWR_LOG_LEVEL` | `info` |
+
+`-memory-mb 0` 关闭 Go 堆软限制；`-cors-origin` 为空时禁用 CORS；`-lyrics-min-lines 0` 不设歌词行数下限；`-warm-max-mb 0` 不限制单曲大小。`-warm-concurrency` 会被限制在 `1–4`，`-lyrics-min-lines`、`-warm-max-mb` 为负数时按 `0` 处理，`-warm-timeout` 非正数时回退到 `10m`。
 
 示例：
 
@@ -134,7 +139,7 @@ kill -HUP "$(pgrep -x mwr)"
 
 ### CDN 预热
 
-CDN 预热默认关闭。开启后，MWR 会在首次曲库扫描完成和每次 `SIGHUP` 重扫后，通过配置的公开地址逐个下载曲目，让 EdgeOne 等 CDN 缓存完整音频对象。它不会阻塞播放，也不会把音频读入内存；超过 `-warm-max-mb` 的曲目会跳过。
+CDN 预热默认关闭。开启后，MWR 会在首次曲库扫描完成和每次 `SIGHUP` 重扫后，通过配置的公开地址逐个下载曲目，让 EdgeOne 等 CDN 缓存完整音频对象。它不会阻塞播放，也不会把音频读入内存；超过 `-warm-max-mb` 的曲目会跳过，并发数限制在 1–4，同一时间只运行一轮预热。
 
 ```bash
 MWR_WARM=1 \
@@ -144,7 +149,7 @@ MWR_WARM_CONCURRENCY=1 \
 ./bin/mwr
 ```
 
-`-warm-url` 必须是不带查询参数和锚点的 `http://` 或 `https://` 地址；如果站点部署在子路径，直接写完整前缀，例如 `https://music.example.com/music/`。EdgeOne 清理缓存后，执行一次 `kill -HUP "$(pgrep -x mwr)"` 即可重新预热。预热失败会写入 warn 日志并继续下一首。
+`-warm-url` 必须是不带查询参数和锚点的 `http://` 或 `https://` 地址；如果站点部署在子路径，直接写完整前缀，例如 `https://music.example.com/music/`。预热请求会带上音频版本参数 `v`。EdgeOne 清理缓存后，执行一次 `kill -HUP "$(pgrep -x mwr)"` 即可重新预热。非 2xx、返回 HTML 或读取失败会写入 warn 日志后继续；超过 `-warm-max-mb` 的曲目在下载前跳过，并计入结束日志的 `skipped` 数量。
 
 ## 音乐与元数据
 
@@ -156,22 +161,25 @@ MWR_WARM_CONCURRENCY=1 \
 
 - 封面：ID3 APIC、FLAC PICTURE、MP4 `covr` 等标签内嵌图。
 - 歌词：ID3 `USLT`/`SYNCEDLYRICS`、FLAC/Vorbis `LYRICS`/`UNSYNCEDLYRICS`、MP4 `©lyr` 等。
-- WAV：读取 `LIST/INFO` 中的 `INAM`、`IART`、`IPRD`、`ICRD`、`ITRK`、`ICMT` 等字段；若文件带 `ID3 ` 块，同时读取其中的 APIC 封面、USLT/SYNCEDLYRICS 歌词和完整 ID3 标签。INFO 文本支持 UTF-8、带 BOM 的 UTF-16 和 Windows-1252。
-- WebM/WEBA：读取 Segment Info 的 `Title`、`Tags` 下的 `TITLE`、`ARTIST`、`ALBUM`、`ALBUM_ARTIST`、`DATE_RELEASED`、`TRACK_NUMBER`、`DISC_NUMBER`、`LYRICS` 等标签，以及 `Attachments` 中的 `image/*` 封面附件。
+- WAV：读取 `LIST/INFO` 中的 `INAM`、`IART`、`IPRD`、`IAAR`、`IMUS`、`IGNR`、`ICRD`、`ITRK`/`IPRT`、`IDIS`、`ICMT`、`ILYR` 等字段；若文件带 `ID3 ` 块，同时读取其中的 APIC 封面、USLT/SYNCEDLYRICS 歌词和完整 ID3 标签。INFO 文本支持 UTF-8、带 BOM 的 UTF-16 和 Windows-1252。
+- WEBA（WebM 容器）：读取 Segment Info 的 `Title`、`Tags` 下的 `TITLE`、`ARTIST`、`ALBUM`、`ALBUM_ARTIST`、`COMPOSER`、`GENRE`、`DATE_RELEASED`、`TRACK_NUMBER`、`DISC_NUMBER`、`LYRICS` 等标签，以及 `Attachments` 中的 JPEG、PNG、WebP、GIF 封面附件；存在多个附件时优先选择文件名或 MIME 含 cover/front/album 的图片。
 - LRC：解析 `[mm:ss.xx]`、`[offset:]`、同一时间戳的双语行和增强型逐字标签。
 - 无时间戳的纯文本歌词按静态文本显示。
 - 有效歌词行数少于 `-lyrics-min-lines`（默认 `3`）时，该曲目按无歌词纯音乐处理；双语同时间戳行计为一行，空行与 LRC 元数据行不计入。
 - 不从文件夹读取 `.lrc` 旁车文件；需求以“音乐文件内嵌 lrc”为准。
 
-服务启动时会顺序扫描标签，封面原始图与歌词文本写入磁盘缓存。封面按需生成 192px 缩略图和 720px 大图，最多同时处理两张，避免低内存设备出现并发峰值。
+服务启动时会顺序扫描标签，封面原始图与歌词文本写入磁盘缓存。封面按需生成 192px 缩略图和 720px 大图，最多同时处理两张，避免低内存设备出现并发峰值；解码失败或尺寸超出预算时直接回源缓存中的原始封面。
+
+WAV 与 WEBA 的自定义解析器只读取有限的元数据块；解析失败或没有可用标签时会回退到 `dhowden/tag`，仍无标签则使用文件名。
 
 ## 目录结构
 
 ```text
 main.go                     HTTP 服务、配置、信号与优雅退出
-internal/library/           扫描、标签读取、缓存索引
+internal/library/           扫描、标签读取、WAV/WebM 元数据、缓存索引
 internal/artwork/           封面缩略图
 internal/server/            路由、缓存头、Range、JSON API
+internal/warm/              CDN 音频预热
 web/src/                    Preact 界面、歌词、CAVA、主题
 deploy/                     systemd 与 Nginx 示例
 scripts/browser-smoke.mjs   可选的无头浏览器回归脚本
@@ -188,17 +196,23 @@ GET /api/tracks/{id}/audio
 GET /healthz
 ```
 
+`GET /api/library` 的每首曲目同时返回源文件版本 `revision` 和封面缓存版本 `coverRevision`。
+
 缓存策略：
 
 | 路径 | 缓存 |
 | --- | --- |
 | `/assets/*` | `public, max-age=31536000, immutable` |
 | `/` 与 `index.html` | `no-cache` |
+| 其它静态文件（如 `favicon.ico`） | 1 天 + ETag |
+| `/healthz` | `no-store` |
 | `/api/library` | `no-cache` + ETag |
-| `/api/tracks/*/cover` | 7 天 + ETag，URL 带封面版本参数 |
+| `/api/tracks/*/cover` | 7 天 + ETag，`immutable`，URL 带封面版本参数 |
 | `/api/tracks/*/cover`（无真实封面） | `404` + `no-store` |
 | `/api/tracks/*/lyrics` | 1 天 + ETag |
-| `/api/tracks/*/audio` | 1 天 + ETag，支持 Range |
+| `/api/tracks/*/audio` | 1 天 + ETag，`immutable`，支持 Range |
+
+封面 URL 的 `v` 使用 `coverRevision`，音频和歌词 URL 的 `v` 使用源文件 `revision`。无真实封面时不生成占位图，接口返回 `404` 且禁止缓存；前端使用固定 DOM/CSS 唱片模板。
 
 ## 部署
 
@@ -291,7 +305,7 @@ make VERSION=0.2.0 build-all
 - 不跟随音乐目录中的符号链接，避免通过链接暴露曲库之外的文件。
 - API 不返回绝对路径；音频与封面只能通过稳定 track ID 访问。
 - TLS 建议在反向代理/CDN 终止。
-- `MemoryMax=64M` 和 `-memory-mb 40` 会给服务一个安全上限；如果曲库封面极大，先观察 `VmHWM` 再放宽。
+- `MemoryMax=64M` 是 systemd cgroup 硬上限，`-memory-mb 40` 是 Go 堆软上限；如果曲库封面极大，先观察 `VmHWM` 再放宽。
 
 ## 开发与验证
 
@@ -325,5 +339,6 @@ node browser-smoke.mjs
 
 - 扫描刷新通过 `SIGHUP` 或重启完成，不自动监听文件系统。
 - 读取的是标签内嵌歌词；不扫描同名 `.lrc` 文件。
+- 音频按扩展名扫描；WebM 容器目前只识别 `.weba`，不会扫描 `.webm`。
 - 裸 AAC 通常没有标签结构；这类文件在没有可识别标签时会回退到文件名。
 - 目标浏览器的音频格式支持决定实际播放：现代 Chrome/Firefox 对 MP3、FLAC、Ogg/Opus、M4A 支持较好。
