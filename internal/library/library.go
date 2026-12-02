@@ -42,6 +42,9 @@ var (
 		".weba": "WEBA",
 	}
 	leadingTrackNumber = regexp.MustCompile(`^[\s._-]*(?:disc\s*\d+[\s._-]+)?\d{1,3}[\s._-]+`)
+	lyricTimestamp     = regexp.MustCompile(`\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]`)
+	lyricWordTimestamp = regexp.MustCompile(`<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>`)
+	lyricMetadata      = regexp.MustCompile(`(?i)^\s*\[(?:ar|ti|al|by|re|ve|length|offset):`)
 )
 
 type Track struct {
@@ -74,19 +77,21 @@ type Snapshot struct {
 }
 
 type Store struct {
-	root     string
-	cacheDir string
-	logger   *slog.Logger
+	root           string
+	cacheDir       string
+	logger         *slog.Logger
+	lyricsMinLines int
 
 	snapshot atomic.Pointer[Snapshot]
 	reloadMu sync.Mutex
 }
 
-func NewStore(root, cacheDir string, logger *slog.Logger) *Store {
+func NewStore(root, cacheDir string, lyricsMinLines int, logger *slog.Logger) *Store {
 	return &Store{
-		root:     root,
-		cacheDir: cacheDir,
-		logger:   logger,
+		root:           root,
+		cacheDir:       cacheDir,
+		logger:         logger,
+		lyricsMinLines: lyricsMinLines,
 	}
 }
 
@@ -95,7 +100,7 @@ func (s *Store) Reload() error {
 	defer s.reloadMu.Unlock()
 
 	started := time.Now()
-	snapshot, err := Scan(s.root, s.cacheDir, s.logger)
+	snapshot, err := Scan(s.root, s.cacheDir, s.lyricsMinLines, s.logger)
 	if err != nil {
 		return err
 	}
@@ -121,7 +126,7 @@ func (s *Store) CacheDir() string {
 	return s.cacheDir
 }
 
-func Scan(root, cacheDir string, logger *slog.Logger) (*Snapshot, error) {
+func Scan(root, cacheDir string, lyricsMinLines int, logger *slog.Logger) (*Snapshot, error) {
 	root, err := filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("resolve music directory: %w", err)
@@ -205,7 +210,7 @@ func Scan(root, cacheDir string, logger *slog.Logger) (*Snapshot, error) {
 			track.ID = trackID(relPath + "#" + strconv.Itoa(suffix))
 		}
 
-		readMetadata(path, cacheDir, &track, logger)
+		readMetadata(path, cacheDir, lyricsMinLines, &track, logger)
 
 		snapshot.ByID[track.ID] = len(snapshot.Tracks)
 		snapshot.Tracks = append(snapshot.Tracks, track)
@@ -241,7 +246,7 @@ func Scan(root, cacheDir string, logger *slog.Logger) (*Snapshot, error) {
 	return snapshot, nil
 }
 
-func readMetadata(path, cacheDir string, track *Track, logger *slog.Logger) {
+func readMetadata(path, cacheDir string, lyricsMinLines int, track *Track, logger *slog.Logger) {
 	file, err := os.Open(path)
 	if err != nil {
 		logger.Warn("cannot open music file", "path", path, "error", err)
@@ -283,17 +288,72 @@ func readMetadata(path, cacheDir string, track *Track, logger *slog.Logger) {
 
 	if lyrics := cleanLyrics(lyricsFrom(metadata)); lyrics != "" {
 		if len(lyrics) <= maxLyricsBytes {
-			name := fmt.Sprintf("%s-%s.lrc", track.ID, track.Revision)
-			if cachedPath, cacheErr := writeCacheFile(filepath.Join(cacheDir, LyricsDir), name, []byte(lyrics)); cacheErr == nil {
-				track.LyricsPath = cachedPath
-				track.HasLyrics = true
+			if lineCount := lyricLineCount(lyrics); lineCount < lyricsMinLines {
+				logger.Debug(
+					"lyrics below minimum line count; treating as instrumental",
+					"path", path,
+					"lines", lineCount,
+					"minimum", lyricsMinLines,
+				)
 			} else {
-				logger.Warn("cannot cache lyrics", "path", path, "error", cacheErr)
+				name := fmt.Sprintf("%s-%s.lrc", track.ID, track.Revision)
+				if cachedPath, cacheErr := writeCacheFile(filepath.Join(cacheDir, LyricsDir), name, []byte(lyrics)); cacheErr == nil {
+					track.LyricsPath = cachedPath
+					track.HasLyrics = true
+				} else {
+					logger.Warn("cannot cache lyrics", "path", path, "error", cacheErr)
+				}
 			}
 		} else {
 			logger.Warn("embedded lyrics are too large; skipped", "path", path, "bytes", len(lyrics))
 		}
 	}
+}
+
+func lyricLineCount(raw string) int {
+	timestamps := make(map[int]struct{})
+	plainLines := 0
+	hasTimedLines := false
+
+	for _, sourceLine := range strings.Split(raw, "\n") {
+		if strings.TrimSpace(sourceLine) == "" || lyricMetadata.MatchString(sourceLine) {
+			continue
+		}
+
+		stamps := lyricTimestamp.FindAllStringSubmatch(sourceLine, -1)
+		text := lyricTimestamp.ReplaceAllString(sourceLine, "")
+		text = lyricWordTimestamp.ReplaceAllString(text, "")
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+
+		if len(stamps) == 0 {
+			plainLines++
+			continue
+		}
+
+		hasTimedLines = true
+		for _, stamp := range stamps {
+			minutes, _ := strconv.Atoi(stamp[1])
+			seconds, _ := strconv.Atoi(stamp[2])
+			fraction := stamp[3]
+			milliseconds := 0
+			if fraction != "" {
+				scale := 1
+				for range len(fraction) {
+					scale *= 10
+				}
+				parsed, _ := strconv.Atoi(fraction)
+				milliseconds = parsed * 1000 / scale
+			}
+			timestamps[(minutes*60+seconds)*1000+milliseconds] = struct{}{}
+		}
+	}
+
+	if hasTimedLines {
+		return len(timestamps)
+	}
+	return plainLines
 }
 
 func lyricsFrom(metadata tag.Metadata) string {

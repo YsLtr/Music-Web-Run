@@ -29,15 +29,16 @@ var webAssets embed.FS
 var version = "dev"
 
 type config struct {
-	addr     string
-	musicDir string
-	cacheDir string
-	appName  string
-	basePath string
-	cors     string
-	memoryMB int
-	logLevel string
-	showVer  bool
+	addr           string
+	musicDir       string
+	cacheDir       string
+	appName        string
+	basePath       string
+	cors           string
+	memoryMB       int
+	lyricsMinLines int
+	logLevel       string
+	showVer        bool
 }
 
 func main() {
@@ -54,7 +55,7 @@ func main() {
 		debug.SetGCPercent(60)
 	}
 
-	store := library.NewStore(cfg.musicDir, cfg.cacheDir, logger)
+	store := library.NewStore(cfg.musicDir, cfg.cacheDir, cfg.lyricsMinLines, logger)
 	if err := store.Reload(); err != nil {
 		logger.Error("initial music scan failed", "error", err)
 		os.Exit(1)
@@ -116,6 +117,7 @@ func main() {
 			"music_dir", filepath.Clean(cfg.musicDir),
 			"cache_dir", filepath.Clean(cfg.cacheDir),
 			"base_path", cfg.basePath,
+			"lyrics_min_lines", cfg.lyricsMinLines,
 			"version", version,
 		)
 		serverErrors <- httpServer.ListenAndServe()
@@ -160,12 +162,16 @@ func parseConfig() config {
 	flag.StringVar(&cfg.basePath, "base-path", envDefault("MWR_BASE_PATH", "/"), "URL prefix, for example /music/")
 	flag.StringVar(&cfg.cors, "cors-origin", envDefault("MWR_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
 	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("MWR_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
+	flag.IntVar(&cfg.lyricsMinLines, "lyrics-min-lines", envInt("MWR_LYRICS_MIN_LINES", 3), "minimum lyric lines; tracks with fewer lines are treated as instrumental")
 	flag.StringVar(&cfg.logLevel, "log-level", envDefault("MWR_LOG_LEVEL", "info"), "debug, info, warn, or error")
 	flag.BoolVar(&cfg.showVer, "version", false, "print version and exit")
 	flag.Parse()
 
 	if cfg.memoryMB < 0 {
 		cfg.memoryMB = 0
+	}
+	if cfg.lyricsMinLines < 0 {
+		cfg.lyricsMinLines = 0
 	}
 	return cfg
 }

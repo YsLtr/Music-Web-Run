@@ -99,6 +99,7 @@ make build-all
 | `-base-path` | `MWR_BASE_PATH` | `/` |
 | `-cors-origin` | `MWR_CORS_ORIGIN` | `*` |
 | `-memory-mb` | `MWR_MEMORY_MB` | `40` |
+| `-lyrics-min-lines` | `MWR_LYRICS_MIN_LINES` | `3` |
 | `-log-level` | `MWR_LOG_LEVEL` | `info` |
 
 示例：
@@ -134,6 +135,7 @@ kill -HUP "$(pgrep -x mwr)"
 - 歌词：ID3 `USLT`/`SYNCEDLYRICS`、FLAC/Vorbis `LYRICS`/`UNSYNCEDLYRICS`、MP4 `©lyr` 等。
 - LRC：解析 `[mm:ss.xx]`、`[offset:]`、同一时间戳的双语行和增强型逐字标签。
 - 无时间戳的纯文本歌词按静态文本显示。
+- 有效歌词行数少于 `-lyrics-min-lines`（默认 `3`）时，该曲目按无歌词纯音乐处理；双语同时间戳行计为一行，空行与 LRC 元数据行不计入。
 - 不从文件夹读取 `.lrc` 旁车文件；需求以“音乐文件内嵌 lrc”为准。
 
 服务启动时会顺序扫描标签，封面原始图与歌词文本写入磁盘缓存。封面按需生成 192px 缩略图和 720px 大图，最多同时处理两张，避免低内存设备出现并发峰值。
