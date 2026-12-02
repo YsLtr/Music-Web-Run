@@ -12,6 +12,9 @@ ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
 Environment=GOMEMLIMIT=40MiB
+# CDN warm is off by default. Enable it with a public base URL:
+# Environment=MWR_WARM=1
+# Environment=MWR_WARM_URL=https://music.example.com
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

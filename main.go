@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/YsLtr/music-web-run/internal/library"
 	"github.com/YsLtr/music-web-run/internal/server"
+	"github.com/YsLtr/music-web-run/internal/warm"
 )
 
 //go:embed all:web/dist
@@ -29,16 +31,21 @@ var webAssets embed.FS
 var version = "dev"
 
 type config struct {
-	addr           string
-	musicDir       string
-	cacheDir       string
-	appName        string
-	basePath       string
-	cors           string
-	memoryMB       int
-	lyricsMinLines int
-	logLevel       string
-	showVer        bool
+	addr            string
+	musicDir        string
+	cacheDir        string
+	appName         string
+	basePath        string
+	cors            string
+	memoryMB        int
+	lyricsMinLines  int
+	warmEnabled     bool
+	warmURL         string
+	warmMaxMB       int
+	warmConcurrency int
+	warmTimeout     time.Duration
+	logLevel        string
+	showVer         bool
 }
 
 func main() {
@@ -59,6 +66,27 @@ func main() {
 	if err := store.Reload(); err != nil {
 		logger.Error("initial music scan failed", "error", err)
 		os.Exit(1)
+	}
+
+	var warmer *warm.Warmer
+	if cfg.warmEnabled {
+		if strings.TrimSpace(cfg.warmURL) == "" {
+			logger.Warn("CDN warm is enabled but -warm-url is empty; warming is disabled")
+		} else {
+			created, warmErr := warm.New(warm.Options{
+				BaseURL:     cfg.warmURL,
+				MaxBytes:    int64(cfg.warmMaxMB) << 20,
+				Concurrency: cfg.warmConcurrency,
+				Timeout:     cfg.warmTimeout,
+				Version:     version,
+				Logger:      logger,
+			})
+			if warmErr != nil {
+				logger.Warn("CDN warm disabled", "error", warmErr)
+			} else {
+				warmer = created
+			}
+		}
 	}
 
 	distribution, err := fs.Sub(webAssets, "web/dist")
@@ -104,24 +132,36 @@ func main() {
 				logger.Info("reloading music library")
 				if err := store.Reload(); err != nil {
 					logger.Error("music library reload failed; keeping previous index", "error", err)
+				} else if warmer != nil {
+					go warmer.Warm(ctx, snapshotTracks(store))
 				}
 			}
 		}
 	}()
 
+	listener, listenErr := net.Listen("tcp", cfg.addr)
+	if listenErr != nil {
+		logger.Error("cannot listen", "addr", cfg.addr, "error", listenErr)
+		os.Exit(1)
+	}
+	logger.Info(
+		"Music-Web-Run listening",
+		"addr", listener.Addr().String(),
+		"music_dir", filepath.Clean(cfg.musicDir),
+		"cache_dir", filepath.Clean(cfg.cacheDir),
+		"base_path", cfg.basePath,
+		"lyrics_min_lines", cfg.lyricsMinLines,
+		"warm", warmer != nil,
+		"version", version,
+	)
+
 	serverErrors := make(chan error, 1)
 	go func() {
-		logger.Info(
-			"Music-Web-Run listening",
-			"addr", cfg.addr,
-			"music_dir", filepath.Clean(cfg.musicDir),
-			"cache_dir", filepath.Clean(cfg.cacheDir),
-			"base_path", cfg.basePath,
-			"lyrics_min_lines", cfg.lyricsMinLines,
-			"version", version,
-		)
-		serverErrors <- httpServer.ListenAndServe()
+		serverErrors <- httpServer.Serve(listener)
 	}()
+	if warmer != nil {
+		go warmer.Warm(ctx, snapshotTracks(store))
+	}
 
 	select {
 	case err := <-serverErrors:
@@ -163,6 +203,11 @@ func parseConfig() config {
 	flag.StringVar(&cfg.cors, "cors-origin", envDefault("MWR_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
 	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("MWR_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
 	flag.IntVar(&cfg.lyricsMinLines, "lyrics-min-lines", envInt("MWR_LYRICS_MIN_LINES", 3), "minimum lyric lines; tracks with fewer lines are treated as instrumental")
+	flag.BoolVar(&cfg.warmEnabled, "warm", envBool("MWR_WARM", false), "enable CDN cache warming after a library scan")
+	flag.StringVar(&cfg.warmURL, "warm-url", envDefault("MWR_WARM_URL", ""), "public base URL used to warm the CDN cache after a library scan")
+	flag.IntVar(&cfg.warmMaxMB, "warm-max-mb", envInt("MWR_WARM_MAX_MB", 8), "skip CDN warming for tracks larger than this MiB; 0 disables the limit")
+	flag.IntVar(&cfg.warmConcurrency, "warm-concurrency", envInt("MWR_WARM_CONCURRENCY", 1), "parallel CDN warm downloads; clamped to 1-4")
+	flag.DurationVar(&cfg.warmTimeout, "warm-timeout", envDuration("MWR_WARM_TIMEOUT", 10*time.Minute), "timeout for each CDN warm download")
 	flag.StringVar(&cfg.logLevel, "log-level", envDefault("MWR_LOG_LEVEL", "info"), "debug, info, warn, or error")
 	flag.BoolVar(&cfg.showVer, "version", false, "print version and exit")
 	flag.Parse()
@@ -172,6 +217,18 @@ func parseConfig() config {
 	}
 	if cfg.lyricsMinLines < 0 {
 		cfg.lyricsMinLines = 0
+	}
+	if cfg.warmMaxMB < 0 {
+		cfg.warmMaxMB = 0
+	}
+	if cfg.warmConcurrency < 1 {
+		cfg.warmConcurrency = 1
+	}
+	if cfg.warmConcurrency > 4 {
+		cfg.warmConcurrency = 4
+	}
+	if cfg.warmTimeout <= 0 {
+		cfg.warmTimeout = 10 * time.Minute
 	}
 	return cfg
 }
@@ -210,6 +267,30 @@ func envInt(key string, fallback int) int {
 	return parsed
 }
 
+func envBool(key string, fallback bool) bool {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
 func firstDirectory(candidates ...string) string {
 	for _, candidate := range candidates {
 		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
@@ -217,4 +298,12 @@ func firstDirectory(candidates ...string) string {
 		}
 	}
 	return ""
+}
+
+func snapshotTracks(store *library.Store) []library.Track {
+	snapshot := store.Snapshot()
+	if snapshot == nil {
+		return nil
+	}
+	return snapshot.Tracks
 }

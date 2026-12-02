@@ -12,6 +12,7 @@
 - 无内嵌封面时使用固定 DOM/CSS 占位模板，不发起占位图片请求；`/api/tracks/*/cover` 只返回真实封面。
 - 进入页面只请求静态资源、曲库列表和真实封面；选中歌曲后才请求音频。
 - 支持 HTTP Range，适合浏览器拖动进度和 CDN 分片回源。
+- 音频加载区分网络、解码和格式错误；CDN 冷启动失败时自动退避重试，并避免切歌后的旧错误覆盖新曲目。
 - 左侧竖向播放进度条；桌面宽度下唱片尺寸取其可视高度的 2/3，并与进度条中心对齐。
 - 列表与歌词页在宽屏最多露出唱片 2/5，并随主内容区变窄连续收缩至约 1/5；切换视图时位置和尺寸保持不变，内容安全区按实际露出宽度计算。
 - 窄屏会把唱片限制在主区域宽度的 56% 以内，并为歌词和列表预留唱片安全区。
@@ -101,6 +102,11 @@ make build-all
 | `-cors-origin` | `MWR_CORS_ORIGIN` | `*` |
 | `-memory-mb` | `MWR_MEMORY_MB` | `40` |
 | `-lyrics-min-lines` | `MWR_LYRICS_MIN_LINES` | `3` |
+| `-warm` | `MWR_WARM` | `false` |
+| `-warm-url` | `MWR_WARM_URL` | 空 |
+| `-warm-max-mb` | `MWR_WARM_MAX_MB` | `8` |
+| `-warm-concurrency` | `MWR_WARM_CONCURRENCY` | `1` |
+| `-warm-timeout` | `MWR_WARM_TIMEOUT` | `10m` |
 | `-log-level` | `MWR_LOG_LEVEL` | `info` |
 
 示例：
@@ -123,6 +129,20 @@ MWR_ADDR=127.0.0.1:8090 \
 ```bash
 kill -HUP "$(pgrep -x mwr)"
 ```
+
+### CDN 预热
+
+CDN 预热默认关闭。开启后，MWR 会在首次曲库扫描完成和每次 `SIGHUP` 重扫后，通过配置的公开地址逐个下载曲目，让 EdgeOne 等 CDN 缓存完整音频对象。它不会阻塞播放，也不会把音频读入内存；超过 `-warm-max-mb` 的曲目会跳过。
+
+```bash
+MWR_WARM=1 \
+MWR_WARM_URL=https://music.example.com \
+MWR_WARM_MAX_MB=8 \
+MWR_WARM_CONCURRENCY=1 \
+./bin/mwr
+```
+
+`-warm-url` 必须是不带查询参数和锚点的 `http://` 或 `https://` 地址；如果站点部署在子路径，直接写完整前缀，例如 `https://music.example.com/music/`。EdgeOne 清理缓存后，执行一次 `kill -HUP "$(pgrep -x mwr)"` 即可重新预热。预热失败会写入 warn 日志并继续下一首。
 
 ## 音乐与元数据
 
