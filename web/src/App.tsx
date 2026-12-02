@@ -53,7 +53,6 @@ export function App() {
   const appName = library?.app ?? "音乐网页跑";
   const [playlist, setPlaylist] = useState<string[]>(loadPlaylist);
   const [analysisEnabled] = useState(loadAnalysisEnabled);
-  const libraryScrollTopRef = useRef(0);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));
     return playlist.flatMap((id) => {
@@ -68,8 +67,8 @@ export function App() {
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
   const hasCurrent = Boolean(player.currentTrack);
-  const instrumentalStage =
-    view === "lyrics" && Boolean(player.currentTrack) && !player.currentTrack?.hasLyrics;
+  const showLyrics = view === "lyrics" && Boolean(player.currentTrack);
+  const instrumentalStage = showLyrics && !player.currentTrack?.hasLyrics;
   const backdropURL = player.currentTrack?.hasCover ? coverURL(player.currentTrack, "large") : "";
 
   useEffect(() => {
@@ -93,12 +92,6 @@ export function App() {
 
   const removeFromPlaylist = useCallback((trackId: string) => {
     setPlaylist((current) => current.filter((id) => id !== trackId));
-  }, []);
-
-  const getLibraryScrollTop = useCallback(() => libraryScrollTopRef.current, []);
-
-  const rememberLibraryScroll = useCallback((scrollTop: number) => {
-    libraryScrollTopRef.current = scrollTop;
   }, []);
 
   const playPlaylist = useCallback(() => {
@@ -173,12 +166,10 @@ export function App() {
         loading={loading}
         error={libraryError}
         playlist={playlist}
-        initialScrollTop={getLibraryScrollTop}
         onSelect={selectTrack}
         onPlayPlaylist={playPlaylist}
         onAddToPlaylist={addToPlaylist}
         onRemoveFromPlaylist={removeFromPlaylist}
-        onScrollTopChange={rememberLibraryScroll}
         onReload={reload}
       />
     ),
@@ -193,15 +184,13 @@ export function App() {
       playPlaylist,
       addToPlaylist,
       removeFromPlaylist,
-      getLibraryScrollTop,
-      rememberLibraryScroll,
       reload,
     ],
   );
 
   return (
     <div
-      className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""} ${portraitMobile ? "is-portrait-mobile" : ""}`}
+      className={`app-shell ${showLyrics ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""} ${portraitMobile ? "is-portrait-mobile" : ""}`}
       style={themeStyle}
       data-audio-graph={player.audioGraph}
     >
@@ -231,7 +220,14 @@ export function App() {
         />
       ) : null}
       <main className="main-stage">
-        {view === "lyrics" && player.currentTrack ? (
+        <div
+          className={`library-stage ${showLyrics ? "" : "is-active"}`}
+          aria-hidden={showLyrics}
+          inert={showLyrics}
+        >
+          {libraryElement}
+        </div>
+        {showLyrics ? (
           <LyricsView
             key={player.currentTrack.id}
             track={player.currentTrack}
@@ -241,9 +237,7 @@ export function App() {
             getCurrentTime={player.getCurrentTime}
             onSeek={player.seek}
           />
-        ) : (
-          libraryElement
-        )}
+        ) : null}
       </main>
 
       <div className="sr-only" aria-live="polite">

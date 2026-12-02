@@ -166,6 +166,22 @@ button:disabled {
     border-color 320ms var(--ease-out);
 }
 
+.library-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.library-stage.is-active {
+  visibility: visible;
+  pointer-events: auto;
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
