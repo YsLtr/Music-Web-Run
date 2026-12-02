@@ -43,6 +43,7 @@ export function App() {
   const tracks = library?.tracks ?? [];
   const appName = library?.app ?? "音乐网页跑";
   const [playlist, setPlaylist] = useState<string[]>(loadPlaylist);
+  const libraryScrollTopRef = useRef(0);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));
     return playlist.flatMap((id) => {
@@ -82,6 +83,12 @@ export function App() {
 
   const removeFromPlaylist = useCallback((trackId: string) => {
     setPlaylist((current) => current.filter((id) => id !== trackId));
+  }, []);
+
+  const getLibraryScrollTop = useCallback(() => libraryScrollTopRef.current, []);
+
+  const rememberLibraryScroll = useCallback((scrollTop: number) => {
+    libraryScrollTopRef.current = scrollTop;
   }, []);
 
   const playPlaylist = useCallback(() => {
@@ -156,10 +163,12 @@ export function App() {
         loading={loading}
         error={libraryError}
         playlist={playlist}
+        initialScrollTop={getLibraryScrollTop}
         onSelect={selectTrack}
         onPlayPlaylist={playPlaylist}
         onAddToPlaylist={addToPlaylist}
         onRemoveFromPlaylist={removeFromPlaylist}
+        onScrollTopChange={rememberLibraryScroll}
         onReload={reload}
       />
     ),
@@ -174,6 +183,8 @@ export function App() {
       playPlaylist,
       addToPlaylist,
       removeFromPlaylist,
+      getLibraryScrollTop,
+      rememberLibraryScroll,
       reload,
     ],
   );

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "preact";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
@@ -17,10 +17,12 @@ interface LibraryViewProps {
   loading: boolean;
   error: string | null;
   playlist: string[];
+  initialScrollTop: () => number;
   onSelect: (index: number) => void;
   onPlayPlaylist: () => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
+  onScrollTopChange: (scrollTop: number) => void;
   onReload: () => void;
 }
 export function LibraryView({
@@ -31,13 +33,16 @@ export function LibraryView({
   loading,
   error,
   playlist,
+  initialScrollTop,
   onSelect,
   onPlayPlaylist,
   onAddToPlaylist,
   onRemoveFromPlaylist,
+  onScrollTopChange,
   onReload,
 }: LibraryViewProps) {
   const [query, setQuery] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const indexed = tracks.map((track, index) => ({ track, index }));
@@ -59,6 +64,15 @@ export function LibraryView({
   const hasTracks = tracks.length > 0;
   const hasResults = filtered.length > 0;
   const hasPlaylist = playlist.length > 0;
+
+  useLayoutEffect(() => {
+    const node = scrollRef.current;
+    if (!node) {
+      return;
+    }
+    node.scrollTop = initialScrollTop();
+    return () => onScrollTopChange(node.scrollTop);
+  }, [initialScrollTop, onScrollTopChange]);
 
   return (
     <section className="view-stage library-view" aria-busy={loading} aria-label="音乐列表">
@@ -117,7 +131,11 @@ export function LibraryView({
       </div>
 
       <div className="view-scroll-shell library-scroll-shell">
-        <div className="view-scroll library-scroll">
+        <div
+          className="view-scroll library-scroll"
+          ref={scrollRef}
+          onScroll={(event) => onScrollTopChange(event.currentTarget.scrollTop)}
+        >
           {error && hasTracks ? (
             <div className="inline-error" role="alert">
               <span>{error}</span>
