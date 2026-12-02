@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { audioURL, coverURL, recordPlay } from "../lib/api";
+import { prefetchLyrics } from "../lib/lyrics";
 import type { Track } from "../types";
 
 interface AudioContextConstructor {
@@ -464,6 +465,7 @@ export function usePlayer(
       if (!track) {
         return;
       }
+      prefetchLyrics(track);
       const generation = requestRef.current + 1;
       requestRef.current = generation;
       cancelRetry();

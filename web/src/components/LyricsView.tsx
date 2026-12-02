@@ -1,12 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { fetchLyrics } from "../lib/api";
-import { lyricIndexAtTime, parseLRC } from "../lib/lrc";
+import { lyricIndexAtTime } from "../lib/lrc";
+import { getCachedLyrics, loadLyrics } from "../lib/lyrics";
 import type { LyricDocument, LyricLine, Track } from "../types";
 import { MusicNoteIcon, SparkIcon } from "./Icons";
 
 const EMPTY_LINES: LyricLine[] = [];
-const LYRIC_CACHE_LIMIT = 24;
-const lyricCache = new Map<string, LyricDocument | null>();
 const REDUCED_MOTION =
   typeof window === "undefined"
     ? null
@@ -26,23 +24,6 @@ interface LyricState {
   document: LyricDocument | null;
   loading: boolean;
   error: string | null;
-}
-
-function lyricCacheKey(track: Track): string {
-  return `${track.id}@${track.revision}`;
-}
-
-function rememberLyrics(track: Track, document: LyricDocument | null): void {
-  const key = lyricCacheKey(track);
-  lyricCache.delete(key);
-  lyricCache.set(key, document);
-  while (lyricCache.size > LYRIC_CACHE_LIMIT) {
-    const oldest = lyricCache.keys().next();
-    if (oldest.done) {
-      break;
-    }
-    lyricCache.delete(oldest.value);
-  }
 }
 
 export function LyricsView({
@@ -91,22 +72,24 @@ export function LyricsView({
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
     setLyrics(initialLyricState(track));
     if (!track.hasLyrics) {
       setLyrics({ trackId: track.id, document: null, loading: false, error: null });
-      return () => controller.abort();
+      return () => {
+        cancelled = true;
+      };
     }
-    if (lyricCache.has(lyricCacheKey(track))) {
-      return () => controller.abort();
+    if (getCachedLyrics(track) !== undefined) {
+      return () => {
+        cancelled = true;
+      };
     }
-    fetchLyrics(track, controller.signal)
-      .then((raw) => {
-        if (controller.signal.aborted) {
+    loadLyrics(track)
+      .then((document) => {
+        if (cancelled) {
           return;
         }
-        const document = raw ? parseLRC(raw) : null;
-        rememberLyrics(track, document);
         setLyrics({
           trackId: track.id,
           document,
@@ -115,7 +98,7 @@ export function LyricsView({
         });
       })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) {
+        if (cancelled) {
           return;
         }
         setLyrics({
@@ -125,7 +108,9 @@ export function LyricsView({
           error: error instanceof Error ? error.message : "歌词加载失败",
         });
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [retryToken, track.hasLyrics, track.id, track.revision]);
 
   const visibleLyrics = lyrics.trackId === track.id ? lyrics : initialLyricState(track);
@@ -325,7 +310,7 @@ function scrollLyricLineToPlayhead(
 }
 
 function initialLyricState(track: Track): LyricState {
-  const cached = lyricCache.get(lyricCacheKey(track));
+  const cached = getCachedLyrics(track);
   if (cached !== undefined) {
     return {
       trackId: track.id,
