@@ -12,9 +12,12 @@ ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=3
 Environment=GOMEMLIMIT=40MiB
-# CDN warm is off by default. Enable it with a public base URL:
+# CDN warm is off by default. It warms the top 20 most-played tracks from the
+# last 7 days, starting one interval after service start:
 # Environment=MWR_WARM=1
 # Environment=MWR_WARM_URL=https://music.example.com
+# Environment=MWR_WARM_INTERVAL=6h
+# Environment=MWR_WARM_TOP=20
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

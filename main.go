@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/YsLtr/music-web-run/internal/library"
+	"github.com/YsLtr/music-web-run/internal/playcount"
 	"github.com/YsLtr/music-web-run/internal/server"
 	"github.com/YsLtr/music-web-run/internal/warm"
 )
@@ -42,8 +43,11 @@ type config struct {
 	warmEnabled     bool
 	warmURL         string
 	warmMaxMB       int
+	warmBudgetMB    int
 	warmConcurrency int
 	warmTimeout     time.Duration
+	warmTop         int
+	warmInterval    time.Duration
 	logLevel        string
 	showVer         bool
 }
@@ -67,6 +71,7 @@ func main() {
 		logger.Error("initial music scan failed", "error", err)
 		os.Exit(1)
 	}
+	playCounts := playcount.Open(cfg.cacheDir, 7*24*time.Hour, logger)
 
 	var warmer *warm.Warmer
 	if cfg.warmEnabled {
@@ -76,6 +81,7 @@ func main() {
 			created, warmErr := warm.New(warm.Options{
 				BaseURL:     cfg.warmURL,
 				MaxBytes:    int64(cfg.warmMaxMB) << 20,
+				BudgetBytes: int64(cfg.warmBudgetMB) << 20,
 				Concurrency: cfg.warmConcurrency,
 				Timeout:     cfg.warmTimeout,
 				Version:     version,
@@ -97,6 +103,7 @@ func main() {
 	handler, err := server.New(server.Options{
 		Assets:     distribution,
 		Library:    store,
+		PlayCounts: playCounts,
 		CacheDir:   cfg.cacheDir,
 		AppName:    cfg.appName,
 		Version:    version,
@@ -132,8 +139,6 @@ func main() {
 				logger.Info("reloading music library")
 				if err := store.Reload(); err != nil {
 					logger.Error("music library reload failed; keeping previous index", "error", err)
-				} else if warmer != nil {
-					go warmer.Warm(ctx, snapshotTracks(store))
 				}
 			}
 		}
@@ -152,6 +157,9 @@ func main() {
 		"base_path", cfg.basePath,
 		"lyrics_min_lines", cfg.lyricsMinLines,
 		"warm", warmer != nil,
+		"warm_top", cfg.warmTop,
+		"warm_interval", cfg.warmInterval,
+		"play_counts", playCounts.Path(),
 		"version", version,
 	)
 
@@ -160,7 +168,7 @@ func main() {
 		serverErrors <- httpServer.Serve(listener)
 	}()
 	if warmer != nil {
-		go warmer.Warm(ctx, snapshotTracks(store))
+		go scheduleWarm(ctx, warmer, store, playCounts, cfg.warmTop, cfg.warmInterval, logger)
 	}
 
 	select {
@@ -203,11 +211,14 @@ func parseConfig() config {
 	flag.StringVar(&cfg.cors, "cors-origin", envDefault("MWR_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
 	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("MWR_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
 	flag.IntVar(&cfg.lyricsMinLines, "lyrics-min-lines", envInt("MWR_LYRICS_MIN_LINES", 3), "minimum lyric lines; tracks with fewer lines are treated as instrumental")
-	flag.BoolVar(&cfg.warmEnabled, "warm", envBool("MWR_WARM", false), "enable CDN cache warming after a library scan")
-	flag.StringVar(&cfg.warmURL, "warm-url", envDefault("MWR_WARM_URL", ""), "public base URL used to warm the CDN cache after a library scan")
-	flag.IntVar(&cfg.warmMaxMB, "warm-max-mb", envInt("MWR_WARM_MAX_MB", 8), "skip CDN warming for tracks larger than this MiB; 0 disables the limit")
+	flag.BoolVar(&cfg.warmEnabled, "warm", envBool("MWR_WARM", false), "enable play-count based CDN cache warming")
+	flag.StringVar(&cfg.warmURL, "warm-url", envDefault("MWR_WARM_URL", ""), "public base URL used to warm the CDN cache")
+	flag.IntVar(&cfg.warmMaxMB, "warm-max-mb", envInt("MWR_WARM_MAX_MB", 0), "skip CDN warming for tracks larger than this MiB; 0 disables the limit")
+	flag.IntVar(&cfg.warmBudgetMB, "warm-budget-mb", envInt("MWR_WARM_BUDGET_MB", 0), "maximum bytes downloaded per CDN warm run in MiB; 0 disables the limit")
 	flag.IntVar(&cfg.warmConcurrency, "warm-concurrency", envInt("MWR_WARM_CONCURRENCY", 1), "parallel CDN warm downloads; clamped to 1-4")
 	flag.DurationVar(&cfg.warmTimeout, "warm-timeout", envDuration("MWR_WARM_TIMEOUT", 10*time.Minute), "timeout for each CDN warm download")
+	flag.IntVar(&cfg.warmTop, "warm-top", envInt("MWR_WARM_TOP", 20), "number of most-played tracks to warm per run")
+	flag.DurationVar(&cfg.warmInterval, "warm-interval", envDuration("MWR_WARM_INTERVAL", 6*time.Hour), "interval between play-count based CDN warm runs; the first run waits one interval")
 	flag.StringVar(&cfg.logLevel, "log-level", envDefault("MWR_LOG_LEVEL", "info"), "debug, info, warn, or error")
 	flag.BoolVar(&cfg.showVer, "version", false, "print version and exit")
 	flag.Parse()
@@ -221,6 +232,9 @@ func parseConfig() config {
 	if cfg.warmMaxMB < 0 {
 		cfg.warmMaxMB = 0
 	}
+	if cfg.warmBudgetMB < 0 {
+		cfg.warmBudgetMB = 0
+	}
 	if cfg.warmConcurrency < 1 {
 		cfg.warmConcurrency = 1
 	}
@@ -229,6 +243,12 @@ func parseConfig() config {
 	}
 	if cfg.warmTimeout <= 0 {
 		cfg.warmTimeout = 10 * time.Minute
+	}
+	if cfg.warmTop < 0 {
+		cfg.warmTop = 0
+	}
+	if cfg.warmInterval <= 0 {
+		cfg.warmInterval = 6 * time.Hour
 	}
 	return cfg
 }
@@ -300,10 +320,67 @@ func firstDirectory(candidates ...string) string {
 	return ""
 }
 
-func snapshotTracks(store *library.Store) []library.Track {
+func scheduleWarm(
+	ctx context.Context,
+	warmer *warm.Warmer,
+	store *library.Store,
+	playCounts *playcount.Store,
+	limit int,
+	interval time.Duration,
+	logger *slog.Logger,
+) {
+	logger.Info(
+		"CDN warm scheduler started",
+		"first_run_in", interval,
+		"interval", interval,
+		"top", limit,
+		"window", playCounts.Window(),
+	)
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		}
+
+		tracks := topPlayedTracks(store, playCounts, limit, time.Now())
+		if len(tracks) == 0 {
+			logger.Info("CDN warm skipped: no play history in the ranking window")
+		} else {
+			logger.Info("CDN warm candidates selected", "tracks", len(tracks), "limit", limit)
+			warmer.Warm(ctx, tracks)
+		}
+		timer.Reset(interval)
+	}
+}
+
+func topPlayedTracks(
+	store *library.Store,
+	playCounts *playcount.Store,
+	limit int,
+	now time.Time,
+) []library.Track {
+	if limit <= 0 || playCounts == nil {
+		return nil
+	}
 	snapshot := store.Snapshot()
 	if snapshot == nil {
 		return nil
 	}
-	return snapshot.Tracks
+
+	tracks := make([]library.Track, 0, limit)
+	for _, entry := range playCounts.Ranking(now) {
+		index, ok := snapshot.ByID[entry.TrackID]
+		if !ok || index < 0 || index >= len(snapshot.Tracks) {
+			continue
+		}
+		tracks = append(tracks, snapshot.Tracks[index])
+		if len(tracks) >= limit {
+			break
+		}
+	}
+	return tracks
 }

@@ -12,6 +12,8 @@
 - 无内嵌封面时使用固定 DOM/CSS 占位模板，不发起占位图片请求；`/api/tracks/*/cover` 只返回真实封面。
 - 系统媒体控件只在曲目有真实封面时附带封面图，避免把占位资源暴露给 Media Session。
 - 进入页面只请求静态资源、曲库列表和真实封面；选中歌曲后才请求音频。
+- 播放真正开始后通过 `POST /api/tracks/{id}/play` 记录一次播放；暂停、拖动、缓冲重试不会重复计数，7 天滚动窗口写入缓存目录的 `playcounts.json`。
+- CDN 预热按最近 7 天播放次数选出 TOP 20；服务启动后不自动预热，只在运行中按 `-warm-interval` 定时执行。CDN 已缓存时只读响应头并立即中断，不重复下载完整音频。
 - 支持 HTTP Range，适合浏览器拖动进度和 CDN 分片回源。
 - 音频加载区分网络、解码和格式错误：首包 25 秒无进展或 CDN 冷启动失败时最多重试 2 次，并尽量保留原播放进度；解码或格式不支持直接提示、不重试；切歌后的旧错误不会覆盖新曲目。
 - 左侧竖向播放进度条；桌面宽度下唱片尺寸取其可视高度的 2/3，并与进度条中心对齐。
@@ -109,12 +111,15 @@ make build-all
 | `-lyrics-min-lines` | `MWR_LYRICS_MIN_LINES` | `3` |
 | `-warm` | `MWR_WARM` | `false` |
 | `-warm-url` | `MWR_WARM_URL` | 空 |
-| `-warm-max-mb` | `MWR_WARM_MAX_MB` | `8` |
+| `-warm-max-mb` | `MWR_WARM_MAX_MB` | `0` |
+| `-warm-budget-mb` | `MWR_WARM_BUDGET_MB` | `0` |
 | `-warm-concurrency` | `MWR_WARM_CONCURRENCY` | `1` |
 | `-warm-timeout` | `MWR_WARM_TIMEOUT` | `10m` |
+| `-warm-top` | `MWR_WARM_TOP` | `20` |
+| `-warm-interval` | `MWR_WARM_INTERVAL` | `6h` |
 | `-log-level` | `MWR_LOG_LEVEL` | `info` |
 
-`-memory-mb 0` 关闭 Go 堆软限制；`-cors-origin` 为空时禁用 CORS；`-lyrics-min-lines 0` 不设歌词行数下限；`-warm-max-mb 0` 不限制单曲大小。`-warm-concurrency` 会被限制在 `1–4`，`-lyrics-min-lines`、`-warm-max-mb` 为负数时按 `0` 处理，`-warm-timeout` 非正数时回退到 `10m`。
+`-memory-mb 0` 关闭 Go 堆软限制；`-cors-origin` 为空时禁用 CORS；`-lyrics-min-lines 0` 不设歌词行数下限；`-warm-max-mb 0` 不限制单曲大小；`-warm-budget-mb 0` 不限制单轮预热总下载量。`-warm-concurrency` 会被限制在 `1–4`，`-lyrics-min-lines`、`-warm-max-mb`、`-warm-budget-mb` 为负数时按 `0` 处理，`-warm-timeout` 非正数时回退到 `10m`，`-warm-interval` 非正数时回退到 `6h`，`-warm-top 0` 表示不选曲预热。
 
 示例：
 
@@ -139,17 +144,29 @@ kill -HUP "$(pgrep -x mwr)"
 
 ### CDN 预热
 
-CDN 预热默认关闭。开启后，MWR 会在首次曲库扫描完成和每次 `SIGHUP` 重扫后，通过配置的公开地址逐个下载曲目，让 EdgeOne 等 CDN 缓存完整音频对象。它不会阻塞播放，也不会把音频读入内存；超过 `-warm-max-mb` 的曲目会跳过，并发数限制在 1–4，同一时间只运行一轮预热。
+CDN 预热默认关闭，部署或进程启动后也不会立即执行。开启后，后台调度器每隔 `-warm-interval` 运行一次，按最近 7 天播放次数排序，选出仍在曲库中的 TOP `-warm-top`（默认 20）首曲目。服务启动后的第一轮预热等待一个完整间隔；`SIGHUP` 只重扫曲库，不触发预热。没有 7 天内播放记录时不会预热任何曲目。
 
 ```bash
 MWR_WARM=1 \
 MWR_WARM_URL=https://music.example.com \
-MWR_WARM_MAX_MB=8 \
+MWR_WARM_INTERVAL=6h \
+MWR_WARM_TOP=20 \
+MWR_WARM_BUDGET_MB=600 \
 MWR_WARM_CONCURRENCY=1 \
 ./bin/mwr
 ```
 
-`-warm-url` 必须是不带查询参数和锚点的 `http://` 或 `https://` 地址；如果站点部署在子路径，直接写完整前缀，例如 `https://music.example.com/music/`。预热请求会带上音频版本参数 `v`。EdgeOne 清理缓存后，执行一次 `kill -HUP "$(pgrep -x mwr)"` 即可重新预热。非 2xx、返回 HTML 或读取失败会写入 warn 日志后继续；超过 `-warm-max-mb` 的曲目在下载前跳过，并计入结束日志的 `skipped` 数量。
+`-warm-url` 必须是不带查询参数和锚点的 `http://` 或 `https://` 地址；如果站点部署在子路径，直接写完整前缀，例如 `https://music.example.com/music/`。预热请求会带上音频版本参数 `v`。
+
+预热请求的行为：
+
+- 先发一次普通 `GET`。如果响应头 `EO-Cache-Status`、`X-Cache-Status`、`X-Cache`、`CF-Cache-Status` 等显示 `HIT`，或 `Age > 0`，说明 CDN 已有对象，立即关闭响应体，不再传输音频。
+- 只有未命中时才完整读取响应体，让 CDN 缓存完整对象。并发数限制在 1–4，同一时间只运行一轮。
+- `-warm-max-mb` 控制单曲上限，`-warm-budget-mb` 控制单轮总下载预算；超限曲目计入 `skipped`。非 2xx、返回 HTML 或读取失败会写入 warn 日志后继续。
+
+只请求 `Range` 前缀或在收到响应头后立即断开，不能保证 CDN 提交完整对象：部分 CDN 会丢弃未完成回源，部分只缓存分片，行为依赖厂商和配置。因此本实现只在确认 `HIT` 时中断，未命中时仍完整读取。若曲库规模明显增大，更优做法是调用 CDN 厂商的缓存预热 API（例如 EdgeOne 的预热接口），由 CDN 侧回源，源站只提交 URL 列表、不占用本机下行带宽。
+
+播放计数保存在 `<cache>/playcounts.json`，采用 7 天滚动窗口。该文件位于缓存目录，使用临时文件加原子重命名写入；缓存目录被清空或指向临时目录时，播放统计也会丢失。
 
 ## 音乐与元数据
 
@@ -177,6 +194,7 @@ WAV 与 WEBA 的自定义解析器只读取有限的元数据块；解析失败�
 ```text
 main.go                     HTTP 服务、配置、信号与优雅退出
 internal/library/           扫描、标签读取、WAV/WebM 元数据、缓存索引
+internal/playcount/         7 天滚动播放计数与 Top 排名
 internal/artwork/           封面缩略图
 internal/server/            路由、缓存头、Range、JSON API
 internal/warm/              CDN 音频预热
@@ -193,10 +211,12 @@ GET /api/library
 GET /api/tracks/{id}/cover?size=thumb|large
 GET /api/tracks/{id}/lyrics
 GET /api/tracks/{id}/audio
+POST /api/tracks/{id}/play
 GET /healthz
 ```
 
 `GET /api/library` 的每首曲目同时返回源文件版本 `revision` 和封面缓存版本 `coverRevision`。
+`POST /api/tracks/{id}/play` 记录一次播放并返回 `204`，无请求体；曲目不存在时返回 `404`。
 
 缓存策略：
 
@@ -211,6 +231,7 @@ GET /healthz
 | `/api/tracks/*/cover`（无真实封面） | `404` + `no-store` |
 | `/api/tracks/*/lyrics` | 1 天 + ETag |
 | `/api/tracks/*/audio` | 1 天 + ETag，`immutable`，支持 Range |
+| `/api/tracks/*/play` | `no-store` |
 
 封面 URL 的 `v` 使用 `coverRevision`，音频和歌词 URL 的 `v` 使用源文件 `revision`。无真实封面时不生成占位图，接口返回 `404` 且禁止缓存；前端使用固定 DOM/CSS 唱片模板。
 

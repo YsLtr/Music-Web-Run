@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { audioURL, coverURL } from "../lib/api";
+import { audioURL, coverURL, recordPlay } from "../lib/api";
 import type { Track } from "../types";
 
 interface AudioContextConstructor {
@@ -127,6 +127,7 @@ export function usePlayer(
   const loadGuardRef = useRef(0);
   const retryRef = useRef({ attempts: 0, timer: 0, handling: false, resumeAt: 0 });
   const retryingRef = useRef(false);
+  const reportedPlayRef = useRef("");
   const handleFailureRef = useRef<(generation: number, kind: FailureKind) => void>(() => undefined);
 
   useEffect(() => {
@@ -467,6 +468,7 @@ export function usePlayer(
       retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
       clearLoadGuard();
       currentIndexRef.current = index;
+      reportedPlayRef.current = "";
       setCurrentIndex(index);
       setCurrentTime(0);
       setDuration(0);
@@ -589,11 +591,19 @@ export function usePlayer(
       }
     };
     const onPlaying = () => {
+      if (currentSrcRef.current && audio.currentSrc && audio.currentSrc !== currentSrcRef.current) {
+        return;
+      }
       clearLoadGuard();
       retryRef.current.attempts = 0;
       retryingRef.current = false;
       setBuffering(false);
       setError(null);
+      const track = tracksRef.current[currentIndexRef.current];
+      if (track && reportedPlayRef.current !== track.id) {
+        reportedPlayRef.current = track.id;
+        recordPlay(track);
+      }
       void ensureAudioGraph(true);
     };
     const onWaiting = () => {

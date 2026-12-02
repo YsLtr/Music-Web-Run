@@ -18,6 +18,16 @@ export function audioURL(track: Track): string {
   return url.toString();
 }
 
+export function recordPlay(track: Track): void {
+  const url = apiURL(`tracks/${track.id}/play`);
+  void fetch(url, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
 export async function fetchLibrary(signal?: AbortSignal): Promise<LibraryResponse> {
   const response = await fetch(apiURL("library"), {
     headers: { Accept: "application/json" },

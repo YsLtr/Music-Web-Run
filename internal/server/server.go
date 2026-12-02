@@ -21,11 +21,13 @@ import (
 
 	"github.com/YsLtr/music-web-run/internal/artwork"
 	"github.com/YsLtr/music-web-run/internal/library"
+	"github.com/YsLtr/music-web-run/internal/playcount"
 )
 
 type Options struct {
 	Assets     fs.FS
 	Library    *library.Store
+	PlayCounts *playcount.Store
 	CacheDir   string
 	AppName    string
 	Version    string
@@ -109,6 +111,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/tracks/{id}/audio", s.handleAudio)
 	mux.HandleFunc("GET /api/tracks/{id}/cover", s.handleCover)
 	mux.HandleFunc("GET /api/tracks/{id}/lyrics", s.handleLyrics)
+	mux.HandleFunc("POST /api/tracks/{id}/play", s.handlePlay)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /", s.handleStatic)
 
@@ -210,6 +213,21 @@ func (s *Server) handleLyrics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, lyricsResponse{Format: "lrc", Content: string(data)})
 }
 
+func (s *Server) handlePlay(w http.ResponseWriter, r *http.Request) {
+	track := s.findTrack(r)
+	if track == nil {
+		writeJSON(w, r, http.StatusNotFound, map[string]string{"error": "track not found"})
+		return
+	}
+	if s.options.PlayCounts != nil {
+		if err := s.options.PlayCounts.Record(track.ID, time.Now()); err != nil {
+			s.options.Logger.Warn("cannot record play count", "track", track.ID, "error", err)
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	snapshot := s.options.Library.Snapshot()
 	status := "ok"
@@ -282,8 +300,8 @@ func (s *Server) withCommonHeaders(next http.Handler) http.Handler {
 			}
 		}
 		if r.Method == http.MethodOptions {
-			headers.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-			headers.Set("Access-Control-Allow-Headers", "Range, If-None-Match")
+			headers.Set("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+			headers.Set("Access-Control-Allow-Headers", "Range, If-None-Match, Content-Type")
 			headers.Set("Access-Control-Max-Age", "86400")
 			w.WriteHeader(http.StatusNoContent)
 			return
