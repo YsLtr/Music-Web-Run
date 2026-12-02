@@ -335,13 +335,15 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
       title: currentTrack.title,
       artist: currentTrack.artist || "未知艺术家",
       album: currentTrack.album || "",
-      artwork: [
-        {
-          src: coverURL(currentTrack, "large"),
-          sizes: "720x720",
-          type: currentTrack.hasCover ? "image/jpeg" : "image/svg+xml",
-        },
-      ],
+      artwork: currentTrack.hasCover
+        ? [
+            {
+              src: coverURL(currentTrack, "large"),
+              sizes: "720x720",
+              type: "image/jpeg",
+            },
+          ]
+        : [],
     });
   }, [appName, currentTrack]);
 

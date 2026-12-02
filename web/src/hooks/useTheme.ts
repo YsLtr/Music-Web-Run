@@ -5,7 +5,7 @@ import type { Track } from "../types";
 
 export function useTheme(track: Track | null): Theme {
   const [theme, setTheme] = useState<Theme>(defaultTheme);
-  const currentURL = track ? coverURL(track, "thumb") : "";
+  const currentURL = track?.hasCover ? coverURL(track, "thumb") : "";
 
   useEffect(() => {
     if (!currentURL) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { coverURL } from "../lib/api";
 import type { CoverSize, Track } from "../types";
 
@@ -11,22 +11,14 @@ interface CoverArtProps {
 
 export function CoverArt({ track, size = "thumb", eager = false, className = "" }: CoverArtProps) {
   const [failed, setFailed] = useState(false);
-  const url = coverURL(track, size);
-  const initial = useMemo(() => {
-    const value = Array.from(track.title.trim())[0] ?? "♪";
-    return value.toUpperCase();
-  }, [track.title]);
+  const url = track.hasCover ? coverURL(track, size) : "";
 
   useEffect(() => {
     setFailed(false);
   }, [url]);
 
-  if (failed) {
-    return (
-      <span className={`cover-art cover-fallback ${className}`} role="img" aria-label={`${track.title} 的默认封面`}>
-        <span>{initial}</span>
-      </span>
-    );
+  if (!track.hasCover || failed) {
+    return <CoverPlaceholder className={className} label={`${track.title} 的默认封面`} />;
   }
 
   return (
@@ -40,5 +32,13 @@ export function CoverArt({ track, size = "thumb", eager = false, className = "" 
       draggable={false}
       onError={() => setFailed(true)}
     />
+  );
+}
+
+function CoverPlaceholder({ className, label }: { className: string; label: string }) {
+  return (
+    <span className={`cover-art cover-placeholder ${className}`} role="img" aria-label={label}>
+      <span className="cover-placeholder-disc" aria-hidden="true" />
+    </span>
   );
 }

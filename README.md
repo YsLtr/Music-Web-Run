@@ -9,7 +9,8 @@
 ## 功能
 
 - 扫描本地音乐目录，读取标题、艺术家、专辑、内嵌封面和内嵌 LRC。
-- 进入页面只请求静态资源、曲库列表和封面；选中歌曲后才请求音频。
+- 无内嵌封面时使用固定 DOM/CSS 占位模板，不发起占位图片请求；`/api/tracks/*/cover` 只返回真实封面。
+- 进入页面只请求静态资源、曲库列表和真实封面；选中歌曲后才请求音频。
 - 支持 HTTP Range，适合浏览器拖动进度和 CDN 分片回源。
 - 左侧竖向播放进度条；桌面宽度下唱片尺寸取其可视高度的 2/3，并与进度条中心对齐。
 - 列表与歌词页在宽屏最多露出唱片 2/5，并随主内容区变窄连续收缩至约 1/5；切换视图时位置和尺寸保持不变，内容安全区按实际露出宽度计算。
@@ -147,7 +148,7 @@ kill -HUP "$(pgrep -x mwr)"
 ```text
 main.go                     HTTP 服务、配置、信号与优雅退出
 internal/library/           扫描、标签读取、缓存索引
-internal/artwork/           封面缩略图、占位封面
+internal/artwork/           封面缩略图
 internal/server/            路由、缓存头、Range、JSON API
 web/src/                    Preact 界面、歌词、CAVA、主题
 deploy/                     systemd 与 Nginx 示例

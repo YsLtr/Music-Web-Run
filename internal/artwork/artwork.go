@@ -3,7 +3,6 @@ package artwork
 import (
 	"bytes"
 	"fmt"
-	"html"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -14,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"unicode"
 
 	_ "image/gif"
 	_ "image/png"
@@ -49,7 +47,7 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 	}
 
 	if !track.HasCover || track.CoverPath == "" {
-		p.servePlaceholderNoCache(w, track, pixels)
+		serveMissingCover(w)
 		return
 	}
 
@@ -64,7 +62,7 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 	data, mimeType, err := p.loadOrCreate(r, track, pixels)
 	if err != nil {
 		p.logger.Warn("artwork processing failed", "track", track.ID, "error", err)
-		p.servePlaceholderNoCache(w, track, pixels)
+		serveMissingCover(w)
 		return
 	}
 
@@ -76,10 +74,10 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 	}
 }
 
-func (p *Processor) servePlaceholderNoCache(w http.ResponseWriter, track *library.Track, pixels int) {
+func serveMissingCover(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Del("ETag")
-	p.servePlaceholder(w, track, pixels)
+	w.WriteHeader(http.StatusNotFound)
 }
 
 func artworkRevision(track *library.Track) string {
@@ -167,53 +165,6 @@ func (p *Processor) loadRaw(track *library.Track) ([]byte, string, error) {
 	return data, mimeType, nil
 }
 
-func (p *Processor) servePlaceholder(w http.ResponseWriter, track *library.Track, pixels int) {
-	svg := placeholderSVG(track, pixels)
-	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(svg)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(svg)
-}
-
-func placeholderSVG(track *library.Track, pixels int) []byte {
-	hue := 188 + hashHue(track.ID)%38
-	initial := "♪"
-	for _, value := range track.Title {
-		if !unicode.IsSpace(value) {
-			initial = string(value)
-			break
-		}
-	}
-	accent := fmt.Sprintf("hsl(%d 64%% 62%%)", hue)
-	deep := fmt.Sprintf("hsl(%d 45%% 20%%)", (hue+24)%360)
-	title := html.EscapeString(initial)
-
-	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 100 100" role="img" aria-label="Default cover">
-<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="%s"/><stop offset="1" stop-color="%s"/>
-</linearGradient>
-<radialGradient id="glow" cx=".75" cy=".18" r=".8">
-<stop offset="0" stop-color="#f2dfb8" stop-opacity=".42"/><stop offset="1" stop-color="#101316" stop-opacity="0"/>
-</radialGradient>
-<linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#000" stop-opacity=".22"/>
-</linearGradient>
-</defs>
-<rect width="100" height="100" rx="3" fill="url(#bg)"/>
-<rect width="100" height="100" rx="3" fill="url(#glow)"/>
-<circle cx="50" cy="50" r="35" fill="#0d1114" fill-opacity=".72" stroke="#f6ead5" stroke-opacity=".14" stroke-width=".45"/>
-<circle cx="50" cy="50" r="28" fill="none" stroke="#f6ead5" stroke-opacity=".1" stroke-width=".35"/>
-<circle cx="50" cy="50" r="22" fill="none" stroke="#f6ead5" stroke-opacity=".08" stroke-width=".3"/>
-<circle cx="50" cy="50" r="12.5" fill="%s"/>
-<circle cx="50" cy="50" r="12.5" fill="url(#shine)"/>
-<text x="50" y="55" text-anchor="middle" fill="#101316" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10" font-weight="750">%s</text>
-<path d="M79 83h10M84 78v10" stroke="#f6ead5" stroke-opacity=".48" stroke-width=".6" stroke-linecap="round"/>
-<circle cx="17" cy="22" r="1.1" fill="#f6ead5" fill-opacity=".65"/>
-</svg>`, pixels, pixels, accent, deep, accent, title)
-	return []byte(svg)
-}
-
 func centerSquare(bounds image.Rectangle) image.Rectangle {
 	width := bounds.Dx()
 	height := bounds.Dy()
@@ -245,15 +196,6 @@ func writeAtomic(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tempPath, path)
-}
-
-func hashHue(value string) int {
-	var hash uint32 = 2166136261
-	for index := 0; index < len(value); index++ {
-		hash ^= uint32(value[index])
-		hash *= 16777619
-	}
-	return int(hash % 360)
 }
 
 func etagMatches(r *http.Request, etag string) bool {

@@ -35,7 +35,7 @@ export function App() {
   const hasCurrent = Boolean(player.currentTrack);
   const instrumentalStage =
     view === "lyrics" && Boolean(player.currentTrack) && !player.currentTrack?.hasLyrics;
-  const backdropURL = player.currentTrack ? coverURL(player.currentTrack, "large") : "";
+  const backdropURL = player.currentTrack?.hasCover ? coverURL(player.currentTrack, "large") : "";
 
   useEffect(() => {
     applyThemeIcon(theme);
@@ -156,7 +156,7 @@ export function App() {
       style={themeStyle}
     >
       <div
-        className={`app-atmosphere ${player.currentTrack ? "has-cover" : ""}`}
+        className={`app-atmosphere ${backdropURL ? "has-cover" : ""}`}
         style={backdropURL ? { backgroundImage: `url("${backdropURL}")` } : undefined}
         aria-hidden="true"
       />
