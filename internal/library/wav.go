@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf16"
@@ -28,42 +26,6 @@ var windows1252Runes = [32]rune{
 	'\u02dc', '\u2122', '\u0161', '\u203a', '\u0153', '\uFFFD', '\u017e', '\u0178',
 }
 
-type wavMetadata struct {
-	title       string
-	artist      string
-	album       string
-	albumArtist string
-	composer    string
-	genre       string
-	comment     string
-	lyrics      string
-	year        int
-	track       int
-	trackTotal  int
-	disc        int
-	discTotal   int
-	picture     *tag.Picture
-	raw         map[string]interface{}
-}
-
-func readFileTags(path string, file *os.File) (tag.Metadata, error) {
-	if strings.EqualFold(filepath.Ext(path), ".wav") {
-		metadata, wavErr := readWAVMetadata(file)
-		if wavErr == nil {
-			return metadata, nil
-		}
-		if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
-			return nil, wavErr
-		}
-		metadata, fallbackErr := tag.ReadFrom(file)
-		if fallbackErr == nil {
-			return metadata, nil
-		}
-		return nil, wavErr
-	}
-	return tag.ReadFrom(file)
-}
-
 func readWAVMetadata(source io.ReadSeeker) (tag.Metadata, error) {
 	fileSize, err := source.Seek(0, io.SeekEnd)
 	if err != nil {
@@ -82,7 +44,7 @@ func readWAVMetadata(source io.ReadSeeker) (tag.Metadata, error) {
 		return nil, tag.ErrNoTagsFound
 	}
 
-	metadata := &wavMetadata{raw: make(map[string]interface{})}
+	metadata := &fileMetadata{format: wavFormat, fileType: wavFile, raw: make(map[string]interface{})}
 	var dataSize uint64
 	hasDataSize := false
 	var id3Data []byte
@@ -163,7 +125,7 @@ func isWAVID3Chunk(chunkID string) bool {
 	return strings.EqualFold(strings.TrimRight(chunkID, "\x00 "), "ID3")
 }
 
-func (metadata *wavMetadata) readInfoList(data []byte) {
+func (metadata *fileMetadata) readInfoList(data []byte) {
 	if len(data) < 4 || string(data[0:4]) != "INFO" {
 		return
 	}
@@ -187,7 +149,7 @@ func (metadata *wavMetadata) readInfoList(data []byte) {
 	}
 }
 
-func (metadata *wavMetadata) setInfo(fieldID, rawValue string) {
+func (metadata *fileMetadata) setInfo(fieldID, rawValue string) {
 	metadata.raw[fieldID] = rawValue
 
 	switch fieldID {
@@ -232,7 +194,7 @@ func (metadata *wavMetadata) setInfo(fieldID, rawValue string) {
 	}
 }
 
-func (metadata *wavMetadata) mergeID3(id3 tag.Metadata) {
+func (metadata *fileMetadata) mergeID3(id3 tag.Metadata) {
 	if value := cleanLine(id3.Title()); value != "" {
 		metadata.title = value
 	}
@@ -271,82 +233,6 @@ func (metadata *wavMetadata) mergeID3(id3 tag.Metadata) {
 	if picture := id3.Picture(); picture != nil && len(picture.Data) > 0 {
 		metadata.picture = picture
 	}
-}
-
-func (metadata *wavMetadata) empty() bool {
-	return metadata.title == "" &&
-		metadata.artist == "" &&
-		metadata.album == "" &&
-		metadata.albumArtist == "" &&
-		metadata.composer == "" &&
-		metadata.genre == "" &&
-		metadata.comment == "" &&
-		metadata.lyrics == "" &&
-		metadata.year == 0 &&
-		metadata.track == 0 &&
-		metadata.disc == 0 &&
-		metadata.picture == nil &&
-		len(metadata.raw) == 0
-}
-
-func (metadata *wavMetadata) Format() tag.Format {
-	return wavFormat
-}
-
-func (metadata *wavMetadata) FileType() tag.FileType {
-	return wavFile
-}
-
-func (metadata *wavMetadata) Title() string {
-	return metadata.title
-}
-
-func (metadata *wavMetadata) Artist() string {
-	return metadata.artist
-}
-
-func (metadata *wavMetadata) Album() string {
-	return metadata.album
-}
-
-func (metadata *wavMetadata) AlbumArtist() string {
-	return metadata.albumArtist
-}
-
-func (metadata *wavMetadata) Composer() string {
-	return metadata.composer
-}
-
-func (metadata *wavMetadata) Genre() string {
-	return metadata.genre
-}
-
-func (metadata *wavMetadata) Year() int {
-	return metadata.year
-}
-
-func (metadata *wavMetadata) Track() (int, int) {
-	return metadata.track, metadata.trackTotal
-}
-
-func (metadata *wavMetadata) Disc() (int, int) {
-	return metadata.disc, metadata.discTotal
-}
-
-func (metadata *wavMetadata) Picture() *tag.Picture {
-	return metadata.picture
-}
-
-func (metadata *wavMetadata) Lyrics() string {
-	return metadata.lyrics
-}
-
-func (metadata *wavMetadata) Comment() string {
-	return metadata.comment
-}
-
-func (metadata *wavMetadata) Raw() map[string]interface{} {
-	return metadata.raw
 }
 
 func decodeRIFFText(data []byte) string {
