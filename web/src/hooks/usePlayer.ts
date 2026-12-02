@@ -69,6 +69,7 @@ function classifyMediaError(audio: HTMLAudioElement): FailureKind | null {
 
 export interface Player {
   currentTrack: Track | null;
+  previousTrack: Track | null;
   currentIndex: number;
   isPlaying: boolean;
   buffering: boolean;
@@ -100,6 +101,7 @@ export function usePlayer(
     return element;
   });
   const [currentIndex, setCurrentIndex] = useState(-1);
+  const [previousTrack, setPreviousTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -467,6 +469,11 @@ export function usePlayer(
       cancelRetry();
       retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
       clearLoadGuard();
+      const priorTrack =
+        currentIndexRef.current >= 0 ? list[currentIndexRef.current] ?? null : null;
+      if (priorTrack && priorTrack.id !== track.id) {
+        setPreviousTrack(priorTrack);
+      }
       currentIndexRef.current = index;
       reportedPlayRef.current = "";
       setCurrentIndex(index);
@@ -761,6 +768,7 @@ export function usePlayer(
 
   return {
     currentTrack,
+    previousTrack,
     currentIndex,
     isPlaying,
     buffering,

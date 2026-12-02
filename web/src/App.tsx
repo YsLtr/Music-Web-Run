@@ -63,26 +63,8 @@ export function App() {
   const player = usePlayer(tracks, appName, playlistIndices, analysisEnabled);
   const [view, setView] = useState<ViewMode>("library");
   const portraitMobile = useMediaQuery("(max-width: 760px) and (orientation: portrait)");
-  const adjacentTracks = useMemo(() => {
-    const index = player.currentIndex;
-    if (index < 0) {
-      return { previous: null, next: null };
-    }
-    const queue = playlistIndices.includes(index)
-      ? playlistIndices
-      : tracks.map((_, trackIndex) => trackIndex);
-    const position = queue.indexOf(index);
-    return {
-      previous: position > 0 ? tracks[queue[position - 1]] ?? null : null,
-      next:
-        position >= 0 && position < queue.length - 1
-          ? tracks[queue[position + 1]] ?? null
-          : null,
-    };
-  }, [player.currentIndex, playlistIndices, tracks]);
   const theme = useTheme(player.currentTrack);
-  const previousTheme = useTheme(adjacentTracks.previous);
-  const nextTheme = useTheme(adjacentTracks.next);
+  const previousTheme = useTheme(player.previousTrack);
   const currentTimeRef = useRef(0);
   currentTimeRef.current = player.currentTime;
   const hasCurrent = Boolean(player.currentTrack);
@@ -176,7 +158,7 @@ export function App() {
   const themeStyle = {
     ...themeVariables(theme),
     "--progress-start": previousTheme.accentHex,
-    "--progress-end": nextTheme.accentHex,
+    "--progress-end": theme.accentHex,
   } as unknown as CSSProperties;
 
   const libraryElement = useMemo(
