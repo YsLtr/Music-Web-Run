@@ -159,7 +159,7 @@
   font-weight: 740;
   line-height: 1;
   border-radius: 999px;
-  background: rgb(7 23 29 / 0.34);
+  background: color-mix(in srgb, var(--accent) 35%, var(--on-accent));
 }
 
 .play-all:disabled .play-all-count {
@@ -838,6 +838,7 @@
   }
 
   .play-all {
+    position: relative;
     width: 40px;
     height: 40px;
     padding: 0;
@@ -845,6 +846,12 @@
 
   .play-all-label {
     display: none;
+  }
+
+  .play-all-count {
+    position: absolute;
+    top: -2px;
+    right: -2px;
   }
 
   .play-all {
