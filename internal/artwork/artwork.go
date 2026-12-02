@@ -53,7 +53,7 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 		return
 	}
 
-	etag := fmt.Sprintf(`"art-%s-%d"`, track.Revision, pixels)
+	etag := fmt.Sprintf(`"art-%s-%d"`, artworkRevision(track), pixels)
 	w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
 	w.Header().Set("ETag", etag)
 	if etagMatches(r, etag) {
@@ -82,8 +82,15 @@ func (p *Processor) servePlaceholderNoCache(w http.ResponseWriter, track *librar
 	p.servePlaceholder(w, track, pixels)
 }
 
+func artworkRevision(track *library.Track) string {
+	if track.CoverRevision != "" {
+		return track.CoverRevision
+	}
+	return track.Revision
+}
+
 func (p *Processor) loadOrCreate(r *http.Request, track *library.Track, pixels int) ([]byte, string, error) {
-	cacheKey := track.ID + "-" + track.Revision
+	cacheKey := track.ID + "-" + artworkRevision(track)
 	cachePath := filepath.Join(p.cacheDir, library.ThumbsDir, fmt.Sprintf("%s-%d.jpg", cacheKey, pixels))
 
 	if data, err := os.ReadFile(cachePath); err == nil {

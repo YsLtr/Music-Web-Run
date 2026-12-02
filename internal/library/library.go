@@ -48,19 +48,20 @@ var (
 )
 
 type Track struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Artist      string `json:"artist,omitempty"`
-	Album       string `json:"album,omitempty"`
-	AlbumArtist string `json:"albumArtist,omitempty"`
-	Year        int    `json:"year,omitempty"`
-	TrackNumber int    `json:"trackNumber,omitempty"`
-	DiscNumber  int    `json:"discNumber,omitempty"`
-	Format      string `json:"format"`
-	Bytes       int64  `json:"bytes"`
-	HasCover    bool   `json:"hasCover"`
-	HasLyrics   bool   `json:"hasLyrics"`
-	Revision    string `json:"revision"`
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	Artist        string `json:"artist,omitempty"`
+	Album         string `json:"album,omitempty"`
+	AlbumArtist   string `json:"albumArtist,omitempty"`
+	Year          int    `json:"year,omitempty"`
+	TrackNumber   int    `json:"trackNumber,omitempty"`
+	DiscNumber    int    `json:"discNumber,omitempty"`
+	Format        string `json:"format"`
+	Bytes         int64  `json:"bytes"`
+	HasCover      bool   `json:"hasCover"`
+	HasLyrics     bool   `json:"hasLyrics"`
+	Revision      string `json:"revision"`
+	CoverRevision string `json:"coverRevision"`
 
 	Path       string    `json:"-"`
 	ModTime    time.Time `json:"-"`
@@ -211,6 +212,13 @@ func Scan(root, cacheDir string, lyricsMinLines int, logger *slog.Logger) (*Snap
 		}
 
 		readMetadata(path, cacheDir, lyricsMinLines, &track, logger)
+		if track.CoverRevision == "" {
+			prefix := "none-"
+			if track.HasCover {
+				prefix = "cover-"
+			}
+			track.CoverRevision = prefix + track.Revision
+		}
 
 		snapshot.ByID[track.ID] = len(snapshot.Tracks)
 		snapshot.Tracks = append(snapshot.Tracks, track)
@@ -278,6 +286,7 @@ func readMetadata(path, cacheDir string, lyricsMinLines int, track *Track, logge
 				track.CoverPath = cachedPath
 				track.CoverMIME = mimeType
 				track.HasCover = true
+				track.CoverRevision = revisionForPath(cachedPath)
 			} else {
 				logger.Warn("cannot cache cover artwork", "path", path, "error", cacheErr)
 			}
@@ -494,4 +503,12 @@ func trackID(relativePath string) string {
 
 func revisionFor(info os.FileInfo) string {
 	return strconv.FormatInt(info.ModTime().UnixNano(), 36) + "-" + strconv.FormatInt(info.Size(), 36)
+}
+
+func revisionForPath(path string) string {
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return revisionFor(info)
 }

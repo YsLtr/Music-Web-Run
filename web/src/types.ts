@@ -12,6 +12,7 @@ export interface Track {
   hasCover: boolean;
   hasLyrics: boolean;
   revision: string;
+  coverRevision?: string;
 }
 
 export interface LibraryResponse {

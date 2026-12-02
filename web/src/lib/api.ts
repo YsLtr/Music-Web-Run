@@ -1,7 +1,6 @@
 import type { CoverSize, LibraryResponse, Track } from "../types";
 
 const API_ROOT = new URL("api/", document.baseURI);
-const COVER_CACHE_VERSION = "2";
 
 function apiURL(path: string): URL {
   return new URL(path, API_ROOT);
@@ -9,7 +8,7 @@ function apiURL(path: string): URL {
 export function coverURL(track: Track, size: CoverSize = "thumb"): string {
   const url = apiURL(`tracks/${track.id}/cover`);
   url.searchParams.set("size", size);
-  url.searchParams.set("v", `${track.revision}-${COVER_CACHE_VERSION}`);
+	url.searchParams.set("v", track.coverRevision || track.revision);
   return url.toString();
 }
 
