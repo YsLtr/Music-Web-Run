@@ -232,7 +232,7 @@ export function App() {
         >
           {libraryElement}
         </div>
-        {showLyrics ? (
+        {showLyrics && player.currentTrack ? (
           <LyricsView
             key={player.currentTrack.id}
             track={player.currentTrack}
