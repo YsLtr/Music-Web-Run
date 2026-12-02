@@ -14,8 +14,11 @@ const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 55;
 const SPECTRUM_MAX_HZ = 4500;
-const CAVA_NOISE_REDUCTION = 0.77;
-const CAVA_RELEASE_RETENTION = 0.95;
+const CAVA_ATTACK_SECONDS = 0.045;
+const CAVA_RELEASE_SECONDS = 0.2;
+const CAVA_LOW_TILT = 0.88;
+const CAVA_HIGH_TILT = 0.8;
+const CAVA_GAIN = 1.16;
 const SILENCE_LEVEL = 0.006;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
@@ -33,14 +36,12 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
     let frequencyData: Uint8Array<ArrayBuffer> | null = null;
     let lastFrame = performance.now();
     let cancelled = false;
+    renderedLevelsRef.current.fill(-1);
 
     const draw = (now: number) => {
       const levels = levelsRef.current;
       const rendered = renderedLevelsRef.current;
       const deltaSeconds = clamp((now - lastFrame) / 1000, 1 / 240, 0.1);
-      const frameScale = deltaSeconds * TARGET_FPS;
-      const attackRetention = CAVA_NOISE_REDUCTION ** frameScale;
-      const releaseRetention = CAVA_RELEASE_RETENTION ** frameScale;
       const activityTarget = playing ? 1 : 0;
       const activitySeconds =
         activityTarget > activityRef.current
@@ -60,26 +61,41 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         }
         analyser.getByteFrequencyData(frequencyData);
         const binHz = analyser.context.sampleRate / analyser.fftSize;
+        const lastBin = frequencyData.length - 1;
         const spectrumRatio = SPECTRUM_MAX_HZ / SPECTRUM_MIN_HZ;
         for (let index = 0; index < barCount; index += 1) {
           const position = (index + 0.5) / barCount;
-          const frequency = SPECTRUM_MIN_HZ * spectrumRatio ** position;
-          const binPosition = clamp(frequency / binHz, 0, frequencyData.length - 1);
-          const lowerBin = Math.floor(binPosition);
-          const upperBin = Math.min(lowerBin + 1, frequencyData.length - 1);
-          const binMix = binPosition - lowerBin;
-          const value =
-            frequencyData[lowerBin] * (1 - binMix) + frequencyData[upperBin] * binMix;
-          const rawTarget = Math.min(1, (value / 255) ** 1.12 * 1.28);
+          const lowerFrequency = SPECTRUM_MIN_HZ * spectrumRatio ** (index / barCount);
+          const upperFrequency =
+            SPECTRUM_MIN_HZ * spectrumRatio ** ((index + 1) / barCount);
+          const lowerBin = clamp(Math.floor(lowerFrequency / binHz), 0, lastBin);
+          const upperBin = clamp(Math.ceil(upperFrequency / binHz), lowerBin, lastBin);
+          let peak = 0;
+          let squares = 0;
+          for (let bin = lowerBin; bin <= upperBin; bin += 1) {
+            const value = frequencyData[bin];
+            if (value > peak) {
+              peak = value;
+            }
+            squares += value * value;
+          }
+          const rms = Math.sqrt(squares / (upperBin - lowerBin + 1));
+          const energy = (peak * 0.64 + rms * 0.36) / 255;
+          const tilt = CAVA_LOW_TILT + CAVA_HIGH_TILT * position ** 1.35;
+          const rawTarget = Math.min(1, energy * tilt * CAVA_GAIN);
           const target = rawTarget < SILENCE_LEVEL ? 0 : rawTarget;
-          const retention =
-            target > levels[index] ? attackRetention : releaseRetention;
-          levels[index] =
-            levels[index] * retention + target * (1 - retention);
+          const envelopeSeconds =
+            target > levels[index] ? CAVA_ATTACK_SECONDS : CAVA_RELEASE_SECONDS;
+          const envelope = 1 - Math.exp(-deltaSeconds / envelopeSeconds);
+          levels[index] += (target - levels[index]) * envelope;
+          if (levels[index] < 0.0015) {
+            levels[index] = 0;
+          }
         }
       } else {
         for (let index = 0; index < barCount; index += 1) {
-          levels[index] *= releaseRetention;
+          const envelope = 1 - Math.exp(-deltaSeconds / CAVA_RELEASE_SECONDS);
+          levels[index] -= levels[index] * envelope;
           if (levels[index] < 0.0015) {
             levels[index] = 0;
           }

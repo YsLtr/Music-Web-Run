@@ -83,8 +83,8 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
       const context = new ContextClass();
       const source = context.createMediaElementSource(audio);
       const node = context.createAnalyser();
-      node.fftSize = 512;
-      node.smoothingTimeConstant = 0.78;
+      node.fftSize = 2048;
+      node.smoothingTimeConstant = 0.6;
       node.minDecibels = -90;
       node.maxDecibels = -10;
       source.connect(node);
