@@ -201,7 +201,7 @@
   border-radius: 12px;
   background: transparent;
   content-visibility: auto;
-  contain-intrinsic-size: auto 74px;
+  contain-intrinsic-size: 54px;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -892,6 +892,10 @@
     font-size: 12px;
   }
 
+  .track-row {
+    contain-intrinsic-size: 47px;
+  }
+
   .track-main > span {
     font-size: 8px;
   }
@@ -975,5 +979,15 @@
   .track-row,
   .skeleton-row {
     min-height: 64px;
+  }
+
+  .track-row {
+    contain-intrinsic-size: 50px;
+  }
+}
+
+@media (max-width: 700px) and (max-height: 760px) {
+  .track-row {
+    contain-intrinsic-size: 48px;
   }
 }
