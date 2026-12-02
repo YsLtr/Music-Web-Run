@@ -174,6 +174,7 @@ GET /healthz
 | `/` 与 `index.html` | `no-cache` |
 | `/api/library` | `no-cache` + ETag |
 | `/api/tracks/*/cover` | 7 天 + ETag，URL 带封面版本参数 |
+| `/api/tracks/*/cover`（无真实封面） | `404` + `no-store` |
 | `/api/tracks/*/lyrics` | 1 天 + ETag |
 | `/api/tracks/*/audio` | 1 天 + ETag，支持 Range |
 
