@@ -48,6 +48,11 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 		pixels = 720
 	}
 
+	if !track.HasCover || track.CoverPath == "" {
+		p.servePlaceholderNoCache(w, track, pixels)
+		return
+	}
+
 	etag := fmt.Sprintf(`"art-%s-%d"`, track.Revision, pixels)
 	w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
 	w.Header().Set("ETag", etag)
@@ -56,15 +61,10 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 		return
 	}
 
-	if !track.HasCover || track.CoverPath == "" {
-		p.servePlaceholder(w, track, pixels)
-		return
-	}
-
 	data, mimeType, err := p.loadOrCreate(r, track, pixels)
 	if err != nil {
 		p.logger.Warn("artwork processing failed", "track", track.ID, "error", err)
-		p.servePlaceholder(w, track, pixels)
+		p.servePlaceholderNoCache(w, track, pixels)
 		return
 	}
 
@@ -74,6 +74,12 @@ func (p *Processor) Serve(w http.ResponseWriter, r *http.Request, track *library
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
 	}
+}
+
+func (p *Processor) servePlaceholderNoCache(w http.ResponseWriter, track *library.Track, pixels int) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Del("ETag")
+	p.servePlaceholder(w, track, pixels)
 }
 
 func (p *Processor) loadOrCreate(r *http.Request, track *library.Track, pixels int) ([]byte, string, error) {
