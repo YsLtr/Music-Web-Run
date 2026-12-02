@@ -3,8 +3,15 @@ import { audioURL, coverURL } from "../lib/api";
 import type { Track } from "../types";
 
 interface AudioContextConstructor {
-  new (): AudioContext;
+  new (options?: AudioContextOptions): AudioContext;
 }
+
+interface CapturableMediaElement extends HTMLAudioElement {
+  captureStream?: () => MediaStream;
+  mozCaptureStream?: () => MediaStream;
+}
+
+export type AudioGraphMode = "none" | "capture" | "element";
 
 const MAX_RETRIES = 2;
 const LOAD_STALL_MS = 25000;
@@ -15,6 +22,19 @@ const MEDIA_ERR_DECODE = 3;
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
 type FailureKind = "network" | "decode" | "autoplay" | "unsupported";
+
+function captureMethodFor(element: HTMLAudioElement): (() => MediaStream) | null {
+  const candidate = element as CapturableMediaElement;
+  const method = candidate.captureStream ?? candidate.mozCaptureStream;
+  return method ? method.bind(candidate) : null;
+}
+
+function liveAudioTracks(stream: MediaStream | null): MediaStreamTrack[] {
+  if (!stream) {
+    return [];
+  }
+  return stream.getAudioTracks().filter((track) => track.readyState === "live");
+}
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -57,6 +77,7 @@ export interface Player {
   getCurrentTime: () => number;
   error: string | null;
   analyser: AnalyserNode | null;
+  audioGraph: AudioGraphMode;
   playTrack: (index: number, autoplay?: boolean) => void;
   toggle: () => void;
   next: () => void;
@@ -65,7 +86,12 @@ export interface Player {
   clearError: () => void;
 }
 
-export function usePlayer(tracks: Track[], appName: string, playlistIndices: number[] = []): Player {
+export function usePlayer(
+  tracks: Track[],
+  appName: string,
+  playlistIndices: number[] = [],
+  analysisEnabled = true,
+): Player {
   const [audio] = useState(() => {
     const element = new Audio();
     element.preload = "none";
@@ -80,6 +106,7 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const [audioGraph, setAudioGraph] = useState<AudioGraphMode>("none");
 
   const tracksRef = useRef(tracks);
   const playlistRef = useRef<number[]>(playlistIndices);
@@ -87,7 +114,13 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
   const currentIndexRef = useRef(-1);
   const contextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const graphReadyRef = useRef(false);
+  const graphModeRef = useRef<AudioGraphMode>("none");
+  const graphInitRef = useRef<Promise<AnalyserNode | null> | null>(null);
+  const sourceRef = useRef<AudioNode | null>(null);
+  const silentSinkRef = useRef<GainNode | null>(null);
+  const captureStreamRef = useRef<MediaStream | null>(null);
+  const captureTrackRef = useRef<MediaStreamTrack | null>(null);
+  const captureAddTrackRef = useRef<((event: MediaStreamTrackEvent) => void) | null>(null);
   const seekingRef = useRef(false);
   const requestRef = useRef(0);
   const currentSrcRef = useRef("");
@@ -113,41 +146,184 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
     return () => audio.remove();
   }, [audio]);
 
-  const ensureAudioGraph = useCallback(async (): Promise<AnalyserNode | null> => {
-    if (graphReadyRef.current && analyserRef.current) {
-      if (contextRef.current?.state === "suspended") {
-        await contextRef.current.resume().catch(() => undefined);
-      }
-      return analyserRef.current;
+  const syncCaptureSource = useCallback((): boolean => {
+    const context = contextRef.current;
+    const node = analyserRef.current;
+    const stream = captureStreamRef.current;
+    if (!context || !node || !stream) {
+      return false;
+    }
+    const tracks = liveAudioTracks(stream);
+    const track = tracks[tracks.length - 1];
+    if (!track) {
+      return false;
+    }
+    if (captureTrackRef.current === track && sourceRef.current) {
+      return true;
     }
     try {
-      const ContextClass =
-        window.AudioContext ??
-        (window as typeof window & { webkitAudioContext?: AudioContextConstructor }).webkitAudioContext;
-      if (!ContextClass) {
-        return null;
-      }
-      const context = new ContextClass();
+      const source = context.createMediaStreamSource(new MediaStream([track]));
+      source.connect(node);
+      sourceRef.current?.disconnect();
+      sourceRef.current = source;
+      captureTrackRef.current = track;
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const fallbackToElementSource = useCallback((): AnalyserNode | null => {
+    const context = contextRef.current;
+    const node = analyserRef.current;
+    if (!context || !node) {
+      return null;
+    }
+    if (graphModeRef.current === "element") {
+      return node;
+    }
+    const stream = captureStreamRef.current;
+    if (stream && captureAddTrackRef.current) {
+      stream.removeEventListener("addtrack", captureAddTrackRef.current);
+    }
+    captureStreamRef.current = null;
+    captureAddTrackRef.current = null;
+    captureTrackRef.current = null;
+    sourceRef.current?.disconnect();
+    sourceRef.current = null;
+    try {
       const source = context.createMediaElementSource(audio);
-      const node = context.createAnalyser();
-      node.fftSize = 2048;
-      node.smoothingTimeConstant = 0.6;
-      node.minDecibels = -90;
-      node.maxDecibels = -10;
       source.connect(node);
       node.connect(context.destination);
-      contextRef.current = context;
-      analyserRef.current = node;
-      graphReadyRef.current = true;
-      setAnalyser(node);
-      if (context.state === "suspended") {
-        await context.resume().catch(() => undefined);
-      }
+      sourceRef.current = source;
+      graphModeRef.current = "element";
+      setAudioGraph("element");
       return node;
     } catch {
+      graphModeRef.current = "none";
+      analyserRef.current = null;
+      silentSinkRef.current?.disconnect();
+      silentSinkRef.current = null;
+      node.disconnect();
+      setAnalyser(null);
+      setAudioGraph("none");
+      contextRef.current = null;
+      void context.close().catch(() => undefined);
       return null;
     }
   }, [audio]);
+
+  const ensureAudioGraph = useCallback(
+    async (allowElementFallback = false): Promise<AnalyserNode | null> => {
+      if (!analysisEnabled) {
+        return null;
+      }
+      if (graphModeRef.current !== "none" && analyserRef.current) {
+        if (graphModeRef.current === "capture") {
+          syncCaptureSource();
+        }
+        if (contextRef.current?.state === "suspended") {
+          await contextRef.current.resume().catch(() => undefined);
+        }
+        return analyserRef.current;
+      }
+      if (graphInitRef.current) {
+        return graphInitRef.current;
+      }
+
+      const attempt = (async (): Promise<AnalyserNode | null> => {
+        const ContextClass =
+          window.AudioContext ??
+          (window as typeof window & { webkitAudioContext?: AudioContextConstructor }).webkitAudioContext;
+        if (!ContextClass) {
+          return null;
+        }
+        let context: AudioContext;
+        try {
+          context = new ContextClass({ latencyHint: "playback" });
+        } catch {
+          try {
+            context = new ContextClass();
+          } catch {
+            return null;
+          }
+        }
+
+        const node = context.createAnalyser();
+        node.fftSize = 2048;
+        node.smoothingTimeConstant = 0.6;
+        node.minDecibels = -90;
+        node.maxDecibels = -10;
+
+        const capture = captureMethodFor(audio);
+        let stream: MediaStream | null = null;
+        if (capture) {
+          try {
+            stream = capture();
+          } catch {
+            stream = null;
+          }
+        }
+
+        if (!stream) {
+          if (capture && !allowElementFallback) {
+            await context.close().catch(() => undefined);
+            return null;
+          }
+          try {
+            const source = context.createMediaElementSource(audio);
+            source.connect(node);
+            node.connect(context.destination);
+            contextRef.current = context;
+            analyserRef.current = node;
+            sourceRef.current = source;
+            graphModeRef.current = "element";
+            setAudioGraph("element");
+            setAnalyser(node);
+            if (context.state === "suspended") {
+              await context.resume().catch(() => undefined);
+            }
+            return node;
+          } catch {
+            await context.close().catch(() => undefined);
+            return null;
+          }
+        }
+
+        const silentSink = context.createGain();
+        silentSink.gain.value = 0;
+        node.connect(silentSink);
+        silentSink.connect(context.destination);
+        contextRef.current = context;
+        analyserRef.current = node;
+        silentSinkRef.current = silentSink;
+        captureStreamRef.current = stream;
+        graphModeRef.current = "capture";
+        setAudioGraph("capture");
+        const onAddTrack = () => {
+          void syncCaptureSource();
+        };
+        captureAddTrackRef.current = onAddTrack;
+        stream.addEventListener("addtrack", onAddTrack);
+        syncCaptureSource();
+        setAnalyser(node);
+        if (context.state === "suspended") {
+          await context.resume().catch(() => undefined);
+        }
+        return node;
+      })().catch(() => null);
+
+      graphInitRef.current = attempt;
+      try {
+        return await attempt;
+      } finally {
+        if (graphInitRef.current === attempt) {
+          graphInitRef.current = null;
+        }
+      }
+    },
+    [analysisEnabled, audio, fallbackToElementSource, syncCaptureSource],
+  );
 
   const clearLoadGuard = useCallback(() => {
     if (loadGuardRef.current) {
@@ -418,6 +594,7 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
       retryingRef.current = false;
       setBuffering(false);
       setError(null);
+      void ensureAudioGraph(true);
     };
     const onWaiting = () => {
       setBuffering(true);
@@ -489,7 +666,7 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [armLoadGuard, audio, clearLoadGuard, next]);
+  }, [armLoadGuard, audio, clearLoadGuard, ensureAudioGraph, next]);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) {
@@ -558,6 +735,14 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
+      const stream = captureStreamRef.current;
+      if (stream && captureAddTrackRef.current) {
+        stream.removeEventListener("addtrack", captureAddTrackRef.current);
+      }
+      sourceRef.current?.disconnect();
+      silentSinkRef.current?.disconnect();
+      analyserRef.current?.disconnect();
+      stream?.getTracks().forEach((track) => track.stop());
       if (contextRef.current) {
         void contextRef.current.close().catch(() => undefined);
       }
@@ -574,6 +759,7 @@ export function usePlayer(tracks: Track[], appName: string, playlistIndices: num
     getCurrentTime,
     error,
     analyser,
+    audioGraph,
     playTrack,
     toggle,
     next,

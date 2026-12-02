@@ -38,11 +38,21 @@ function savePlaylist(playlist: string[]) {
   } catch {}
 }
 
+function loadAnalysisEnabled(): boolean {
+  try {
+    const value = new URLSearchParams(window.location.search).get("cava");
+    return value !== "0" && value !== "off";
+  } catch {
+    return true;
+  }
+}
+
 export function App() {
   const { library, loading, error: libraryError, reload } = useLibrary();
   const tracks = library?.tracks ?? [];
   const appName = library?.app ?? "音乐网页跑";
   const [playlist, setPlaylist] = useState<string[]>(loadPlaylist);
+  const [analysisEnabled] = useState(loadAnalysisEnabled);
   const libraryScrollTopRef = useRef(0);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));
@@ -51,7 +61,7 @@ export function App() {
       return index === undefined ? [] : [index];
     });
   }, [playlist, tracks]);
-  const player = usePlayer(tracks, appName, playlistIndices);
+  const player = usePlayer(tracks, appName, playlistIndices, analysisEnabled);
   const [view, setView] = useState<ViewMode>("library");
   const portraitMobile = useMediaQuery("(max-width: 760px) and (orientation: portrait)");
   const theme = useTheme(player.currentTrack);
@@ -193,6 +203,7 @@ export function App() {
     <div
       className={`app-shell ${view === "lyrics" ? "is-lyrics-mode" : ""} ${player.currentTrack ? "has-vinyl" : ""} ${instrumentalStage ? "is-instrumental-stage" : ""} ${portraitMobile ? "is-portrait-mobile" : ""}`}
       style={themeStyle}
+      data-audio-graph={player.audioGraph}
     >
       <div
         className={`app-atmosphere ${backdropURL ? "has-cover" : ""}`}
