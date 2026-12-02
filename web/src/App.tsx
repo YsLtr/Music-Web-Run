@@ -14,11 +14,35 @@ import { themeVariables } from "./lib/colors";
 import { applyThemeIcon } from "./lib/favicon";
 import type { ViewMode } from "./types";
 
+const PLAYLIST_STORAGE_KEY = "mwr.playlist.v1";
+
+function loadPlaylist(): string[] {
+  try {
+    const stored = window.localStorage.getItem(PLAYLIST_STORAGE_KEY);
+    if (!stored) {
+      return [];
+    }
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return [...new Set(parsed.filter((id): id is string => typeof id === "string"))];
+  } catch {
+    return [];
+  }
+}
+
+function savePlaylist(playlist: string[]) {
+  try {
+    window.localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(playlist));
+  } catch {}
+}
+
 export function App() {
   const { library, loading, error: libraryError, reload } = useLibrary();
   const tracks = library?.tracks ?? [];
   const appName = library?.app ?? "音乐网页跑";
-  const [playlist, setPlaylist] = useState<string[]>([]);
+  const [playlist, setPlaylist] = useState<string[]>(loadPlaylist);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));
     return playlist.flatMap((id) => {
@@ -40,6 +64,10 @@ export function App() {
   useEffect(() => {
     applyThemeIcon(theme);
   }, [theme]);
+
+  useEffect(() => {
+    savePlaylist(playlist);
+  }, [playlist]);
 
   const toggleView = () => {
     if (!player.currentTrack) {
