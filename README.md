@@ -133,6 +133,7 @@ kill -HUP "$(pgrep -x mwr)"
 
 - 封面：ID3 APIC、FLAC PICTURE、MP4 `covr` 等标签内嵌图。
 - 歌词：ID3 `USLT`/`SYNCEDLYRICS`、FLAC/Vorbis `LYRICS`/`UNSYNCEDLYRICS`、MP4 `©lyr` 等。
+- WAV：读取 `LIST/INFO` 中的 `INAM`、`IART`、`IPRD`、`ICRD`、`ITRK`、`ICMT` 等字段；若文件带 `ID3 ` 块，同时读取其中的 APIC 封面、USLT/SYNCEDLYRICS 歌词和完整 ID3 标签。INFO 文本支持 UTF-8、带 BOM 的 UTF-16 和 Windows-1252。
 - LRC：解析 `[mm:ss.xx]`、`[offset:]`、同一时间戳的双语行和增强型逐字标签。
 - 无时间戳的纯文本歌词按静态文本显示。
 - 有效歌词行数少于 `-lyrics-min-lines`（默认 `3`）时，该曲目按无歌词纯音乐处理；双语同时间戳行计为一行，空行与 LRC 元数据行不计入。
@@ -299,4 +300,5 @@ node browser-smoke.mjs
 
 - 扫描刷新通过 `SIGHUP` 或重启完成，不自动监听文件系统。
 - 读取的是标签内嵌歌词；不扫描同名 `.lrc` 文件。
+- 裸 AAC 通常没有标签结构，WebM/WEBA 暂未实现内嵌标签解析，这两类文件在没有可识别标签时会回退到文件名。
 - 目标浏览器的音频格式支持决定实际播放：现代 Chrome/Firefox 对 MP3、FLAC、Ogg/Opus、M4A 支持较好。

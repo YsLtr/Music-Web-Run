@@ -254,7 +254,7 @@ func readMetadata(path, cacheDir string, lyricsMinLines int, track *Track, logge
 	}
 	defer file.Close()
 
-	metadata, tagErr := tag.ReadFrom(file)
+	metadata, tagErr := readFileTags(path, file)
 	if tagErr != nil || metadata == nil {
 		logger.Debug("no readable tags; using filename fallback", "path", path, "error", tagErr)
 		return

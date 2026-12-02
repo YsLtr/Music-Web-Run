@@ -382,7 +382,7 @@ function EmptyLibrary({ onReload }: { onReload: () => void }) {
       </div>
       <span className="eyebrow">SILENT GROOVE</span>
       <h2>唱片库还是空的</h2>
-      <p>把 MP3、FLAC、M4A 或 OGG 放进音乐目录，封面和内嵌 LRC 会随扫描自动出现。</p>
+      <p>把 MP3、FLAC、M4A、WAV 或 OGG 放进音乐目录，封面和内嵌 LRC 会随扫描自动出现。</p>
       <button type="button" onClick={onReload}>
         <MusicNoteIcon size={17} />
         重新扫描
