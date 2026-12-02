@@ -98,11 +98,13 @@
   border-radius: 50%;
 }
 
-.transport-play:not(:disabled):hover {
-  transform: scale(1.045);
-  box-shadow:
-    0 12px 34px rgb(var(--accent-rgb) / 0.25),
-    inset 0 1px 0 rgb(255 255 255 / 0.32);
+@media (hover: hover) and (pointer: fine) {
+  .transport-play:not(:disabled):hover {
+    transform: scale(1.045);
+    box-shadow:
+      0 12px 34px rgb(var(--accent-rgb) / 0.25),
+      inset 0 1px 0 rgb(255 255 255 / 0.32);
+  }
 }
 
 .transport-play:not(:disabled):active {
@@ -128,10 +130,12 @@
   background: transparent;
 }
 
-.transport-skip:not(:disabled):hover {
-  color: var(--ink);
-  border-color: var(--line);
-  background: rgb(255 255 255 / 0.035);
+@media (hover: hover) and (pointer: fine) {
+  .transport-skip:not(:disabled):hover {
+    color: var(--ink);
+    border-color: var(--line);
+    background: rgb(255 255 255 / 0.035);
+  }
 }
 
 .transport-skip:disabled {
@@ -272,8 +276,10 @@
     transform 160ms var(--ease-out);
 }
 
-.vertical-progress:not(.is-disabled):hover .progress-head {
-  transform: translate(-50%, -50%) scale(1.25);
+@media (hover: hover) and (pointer: fine) {
+  .vertical-progress:not(.is-disabled):hover .progress-head {
+    transform: translate(-50%, -50%) scale(1.25);
+  }
 }
 
 .progress-ticks {
@@ -349,8 +355,10 @@
   transform: translate(-50%, -50%);
 }
 
-.vertical-progress.is-horizontal:not(.is-disabled):hover .progress-head {
-  transform: translate(-50%, -50%) scale(1.25);
+@media (hover: hover) and (pointer: fine) {
+  .vertical-progress.is-horizontal:not(.is-disabled):hover .progress-head {
+    transform: translate(-50%, -50%) scale(1.25);
+  }
 }
 
 .vertical-progress.is-horizontal .progress-ticks {

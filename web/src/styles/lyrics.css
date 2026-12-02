@@ -186,11 +186,13 @@
   cursor: default;
 }
 
-.lyric-line:not(:disabled):not(.is-active):has(
-    .lyric-text:hover,
-    .lyric-translation:hover
-  ) {
-  color: rgb(242 235 224 / 0.56);
+@media (hover: hover) and (pointer: fine) {
+  .lyric-line:not(:disabled):not(.is-active):has(
+      .lyric-text:hover,
+      .lyric-translation:hover
+    ) {
+    color: rgb(242 235 224 / 0.56);
+  }
 }
 
 .lyric-line::before {

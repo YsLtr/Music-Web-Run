@@ -95,8 +95,10 @@
   background: rgb(255 255 255 / 0.05);
 }
 
-.search-clear:hover {
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .search-clear:hover {
+    color: var(--ink);
+  }
 }
 
 .play-all {
@@ -122,9 +124,11 @@
     box-shadow 180ms var(--ease-out);
 }
 
-.play-all:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 9px 26px rgb(var(--accent-rgb) / 0.2);
+@media (hover: hover) and (pointer: fine) {
+  .play-all:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 9px 26px rgb(var(--accent-rgb) / 0.2);
+  }
 }
 
 .play-all:disabled {
@@ -220,15 +224,17 @@
     transform 0ms;
 }
 
-.track-row:hover {
-  z-index: 1;
-  border-color: rgb(255 255 255 / 0.055);
-  background: rgb(255 255 255 / 0.034);
-  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset) + 2px));
-}
+@media (hover: hover) and (pointer: fine) {
+  .track-row:hover {
+    z-index: 1;
+    border-color: rgb(255 255 255 / 0.055);
+    background: rgb(255 255 255 / 0.034);
+    transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset) + 2px));
+  }
 
-.track-row.is-dragging:hover {
-  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
+  .track-row.is-dragging:hover {
+    transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
+  }
 }
 
 .track-row.is-active {
@@ -238,11 +244,13 @@
     rgb(255 255 255 / 0.015);
 }
 
-.track-row.is-active:hover {
-  border-color: rgb(var(--accent-rgb) / 0.25);
-  background:
-    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.13), transparent 72%),
-    rgb(255 255 255 / 0.025);
+@media (hover: hover) and (pointer: fine) {
+  .track-row.is-active:hover {
+    border-color: rgb(var(--accent-rgb) / 0.25);
+    background:
+      linear-gradient(90deg, rgb(var(--accent-rgb) / 0.13), transparent 72%),
+      rgb(255 255 255 / 0.025);
+  }
 }
 
 .track-shell.is-queued .track-row {
@@ -272,9 +280,11 @@
   border-bottom-right-radius: 0;
 }
 
-.track-shell.is-queued .track-row:hover {
-  background: transparent;
-  transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
+@media (hover: hover) and (pointer: fine) {
+  .track-shell.is-queued .track-row:hover {
+    background: transparent;
+    transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
+  }
 }
 
 .track-row:focus-visible {
@@ -312,9 +322,11 @@
   transform: translateY(-50%) scale(1);
 }
 
-.playlist-remove.is-out:hover {
-  color: var(--secondary);
-  background: rgb(var(--accent-rgb) / 0.1);
+@media (hover: hover) and (pointer: fine) {
+  .playlist-remove.is-out:hover {
+    color: var(--secondary);
+    background: rgb(var(--accent-rgb) / 0.1);
+  }
 }
 
 .playlist-remove:focus-visible {
@@ -425,9 +437,11 @@
     transform 180ms var(--ease-out);
 }
 
-.track-row:hover .track-cover-play {
-  opacity: 1;
-  transform: scale(1);
+@media (hover: hover) and (pointer: fine) {
+  .track-row:hover .track-cover-play {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .track-row.is-active .track-cover-play {
@@ -527,8 +541,10 @@
   color: rgb(133 139 141 / 0.5);
 }
 
-.track-row:hover .track-tail {
-  color: var(--ink-soft);
+@media (hover: hover) and (pointer: fine) {
+  .track-row:hover .track-tail {
+    color: var(--ink-soft);
+  }
 }
 
 .now-label {
@@ -725,10 +741,12 @@
   background: rgb(255 255 255 / 0.028);
 }
 
-.empty-library button:hover,
-.no-results button:hover {
-  color: var(--ink);
-  border-color: rgb(var(--accent-rgb) / 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .empty-library button:hover,
+  .no-results button:hover {
+    color: var(--ink);
+    border-color: rgb(var(--accent-rgb) / 0.35);
+  }
 }
 
 .no-results {

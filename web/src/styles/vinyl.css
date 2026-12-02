@@ -34,8 +34,10 @@
   transition: filter 260ms var(--ease-out);
 }
 
-.vinyl-button:hover {
-  filter: brightness(1.08);
+@media (hover: hover) and (pointer: fine) {
+  .vinyl-button:hover {
+    filter: brightness(1.08);
+  }
 }
 
 .vinyl-button:focus-visible {
