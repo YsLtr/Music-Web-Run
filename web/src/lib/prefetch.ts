@@ -3,8 +3,7 @@ import { audioURL, coverURL } from "./api";
 import { prefetchLyrics } from "./lyrics";
 
 const AUDIO_PREFETCH_DIVISOR = 4;
-const PREFETCH_DELAY_MS = 1500;
-const AUDIO_SETTLE_DELAY_MS = 300;
+const AUDIO_PREFETCH_MAX_BYTES = 10 * 1024 * 1024;
 const AUDIO_TIMEOUT_MS = 60000;
 const FAILURE_COOLDOWN_MS = 30000;
 
@@ -109,7 +108,7 @@ function arm(): void {
   timer = window.setTimeout(() => {
     timer = 0;
     void run(scheduled);
-  }, PREFETCH_DELAY_MS);
+  }, 0);
 }
 
 export function isNextPrefetchEnabled(): boolean {
@@ -162,11 +161,6 @@ async function run(track: Track): Promise<void> {
     }
     prefetchLyrics(track);
 
-    await delay(AUDIO_SETTLE_DELAY_MS);
-    if (controller.signal.aborted) {
-      return;
-    }
-
     if (audioPrefetchEnabled && !slowNetwork()) {
       const ok = await prefetchAudioPrefix(track, controller.signal);
       if (!ok) {
@@ -189,18 +183,15 @@ async function run(track: Track): Promise<void> {
   }
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
 async function prefetchCover(track: Track, signal: AbortSignal): Promise<void> {
   try {
     const response = await fetch(coverURL(track, "large"), {
       cache: "default",
       signal,
     });
+    if (response.status === 304) {
+      return;
+    }
     if (!response.ok || !response.body) {
       if (response.body) {
         await response.body.cancel().catch(() => undefined);
@@ -226,7 +217,13 @@ async function prefetchAudioPrefix(track: Track, signal: AbortSignal): Promise<b
   if (totalBytes <= 0) {
     return false;
   }
-  const size = Math.max(1, Math.ceil(totalBytes / AUDIO_PREFETCH_DIVISOR));
+  const size = Math.max(
+    1,
+    Math.min(
+      Math.ceil(totalBytes / AUDIO_PREFETCH_DIVISOR),
+      AUDIO_PREFETCH_MAX_BYTES,
+    ),
+  );
 
   const response = await fetch(audioURL(track), {
     headers: {
@@ -236,6 +233,12 @@ async function prefetchAudioPrefix(track: Track, signal: AbortSignal): Promise<b
     signal,
   });
 
+  if (response.status === 304) {
+    if (response.body) {
+      await response.body.cancel().catch(() => undefined);
+    }
+    return true;
+  }
   if (response.status !== 206 && response.status !== 200) {
     if (response.body) {
       await response.body.cancel().catch(() => undefined);

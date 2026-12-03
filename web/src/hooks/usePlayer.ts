@@ -22,6 +22,7 @@ export type AudioGraphMode = "none" | "capture" | "element";
 
 const MAX_RETRIES = 2;
 const LOAD_STALL_MS = 25000;
+const NEXT_TRACK_PREFETCH_LEAD_SECONDS = 15;
 
 const MEDIA_ERR_ABORTED = 1;
 const MEDIA_ERR_NETWORK = 2;
@@ -111,7 +112,6 @@ export function usePlayer(
   const [previousTrack, setPreviousTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const [playbackReady, setPlaybackReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -392,7 +392,6 @@ export function usePlayer(
       }
       clearLoadGuard();
       const retry = retryRef.current;
-      setPlaybackReady(false);
       if (kind === "autoplay") {
         cancelRetry();
         setError("浏览器阻止了自动播放，请再次点击播放按钮");
@@ -472,6 +471,7 @@ export function usePlayer(
       if (!track) {
         return;
       }
+      cancelNextPrefetch();
       prefetchLyrics(track);
       const generation = requestRef.current + 1;
       requestRef.current = generation;
@@ -489,7 +489,6 @@ export function usePlayer(
       setCurrentTime(0);
       setDuration(0);
       setError(null);
-      setPlaybackReady(false);
       setBuffering(autoplay);
       const source = audioURL(track);
       currentSrcRef.current = source;
@@ -560,8 +559,10 @@ export function usePlayer(
   }, [playTrack, queueFor]);
 
   useEffect(() => {
-    if (!prefetchEnabled || !playbackReady || buffering) {
-      cancelNextPrefetch();
+    if (!prefetchEnabled || !isPlaying || !Number.isFinite(duration) || duration <= 0) {
+      return;
+    }
+    if (duration - currentTime > NEXT_TRACK_PREFETCH_LEAD_SECONDS) {
       return;
     }
     const nextIndex = resolveNextIndex(
@@ -570,12 +571,10 @@ export function usePlayer(
       allIndicesRef.current,
     );
     if (nextIndex < 0 || nextIndex === currentIndexRef.current) {
-      cancelNextPrefetch();
       return;
     }
     scheduleNextPrefetch(tracksRef.current[nextIndex]);
-    return () => cancelNextPrefetch();
-  }, [buffering, currentIndex, playbackReady, playlistIndices, prefetchEnabled, tracks]);
+  }, [currentIndex, currentTime, duration, isPlaying, playlistIndices, prefetchEnabled, tracks]);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -627,7 +626,6 @@ export function usePlayer(
       retryRef.current.attempts = 0;
       retryingRef.current = false;
       setBuffering(false);
-      setPlaybackReady(true);
       setError(null);
       const track = tracksRef.current[currentIndexRef.current];
       if (track && reportedPlayRef.current !== track.id) {
@@ -638,7 +636,6 @@ export function usePlayer(
     };
     const onWaiting = () => {
       setBuffering(true);
-      setPlaybackReady(false);
       if (!audio.paused && audio.readyState < HTMLMediaElement.HAVE_METADATA) {
         armLoadGuard(requestRef.current);
       }
@@ -663,14 +660,12 @@ export function usePlayer(
     const onReady = () => clearLoadGuard();
     const onEnded = () => {
       clearLoadGuard();
-      setPlaybackReady(false);
       next();
     };
     const onError = () => {
       if (currentSrcRef.current && audio.currentSrc && audio.currentSrc !== currentSrcRef.current) {
         return;
       }
-      setPlaybackReady(false);
       console.error("audio element error", audio.error);
       const kind = classifyMediaError(audio);
       if (!kind) {
