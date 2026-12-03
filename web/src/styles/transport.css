@@ -63,6 +63,7 @@
 .transport-skip {
   display: grid;
   place-items: center;
+  flex: 0 0 auto;
   padding: 0;
   border-radius: 50%;
   transition:
@@ -445,7 +446,7 @@
     opacity 320ms var(--ease-out);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1320px) {
   .transport-rail {
     padding: 20px 8px 12px;
   }
