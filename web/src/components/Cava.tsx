@@ -15,16 +15,15 @@ const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 const SPECTRUM_MIN_HZ = 50;
 const SPECTRUM_MAX_HZ = 10000;
 
-const FLOOR_DB = -90;
-const CEIL_DB = -10;
+// cava's decibel scaling uses a 70 dB range; keep the same display span here.
+const DISPLAY_MIN_DB = -70;
+const DISPLAY_MAX_DB = 0;
 const NOISE_FLOOR_DB = -75;
 const GATE_RANGE_DB = 12;
 
-// cava's linear EQ uses roughly a +0.85 power tilt. A slightly softer exponent
-// keeps the existing ambient look while compensating music's spectral rolloff.
-const TILT_EXPONENT = 0.7;
-const PEAK_WEIGHT = 0.62;
-const RMS_WEIGHT = 1 - PEAK_WEIGHT;
+// cava's linear EQ boosts each band by cutoff^0.85 to compensate music's
+// natural spectral rolloff.
+const TILT_EXPONENT = 0.85;
 
 const AGC_TARGET = 0.82;
 const AGC_MIN = 0.4;
@@ -100,8 +99,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
 
         for (let index = 0; index < barCount; index += 1) {
           const band = bands[index];
-          let peak = 0;
-          let power = 0;
+          let amplitudeSum = 0;
 
           for (let binIndex = 0; binIndex < band.bins.length; binIndex += 1) {
             const decibels = frequencyData[band.bins[binIndex]];
@@ -109,17 +107,10 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
               continue;
             }
             const amplitude = 10 ** (decibels / 20);
-            const weight = band.weights[binIndex];
-            const weightedAmplitude = amplitude * Math.sqrt(weight);
-            if (weightedAmplitude > peak) {
-              peak = weightedAmplitude;
-            }
-            power += amplitude * amplitude * weight;
+            amplitudeSum += amplitude * band.weights[binIndex];
           }
 
-          const rms = Math.sqrt(power);
-          const amplitude = peak * PEAK_WEIGHT + rms * RMS_WEIGHT;
-          const rawDb = 20 * Math.log10(Math.max(amplitude, 1e-8));
+          const rawDb = 20 * Math.log10(Math.max(amplitudeSum, 1e-8));
 
           const gatePosition = clamp(
             (rawDb - NOISE_FLOOR_DB) / GATE_RANGE_DB,
@@ -132,7 +123,8 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
           const tiltedDb = rawDb + band.tiltDb;
           tiltedDbs[index] = tiltedDb;
           if (gate > 0.05) {
-            const level = (tiltedDb - FLOOR_DB) / (CEIL_DB - FLOOR_DB);
+            const level =
+              (tiltedDb - DISPLAY_MIN_DB) / (DISPLAY_MAX_DB - DISPLAY_MIN_DB);
             if (level > strongest) {
               secondStrongest = strongest;
               strongest = level;
@@ -167,7 +159,8 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         const agcDb = 20 * Math.log10(agcRef.current);
         for (let index = 0; index < barCount; index += 1) {
           const level = clamp(
-            (tiltedDbs[index] + agcDb - FLOOR_DB) / (CEIL_DB - FLOOR_DB),
+            (tiltedDbs[index] + agcDb - DISPLAY_MIN_DB) /
+              (DISPLAY_MAX_DB - DISPLAY_MIN_DB),
             0,
             1,
           );
@@ -199,7 +192,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         if (!bar) {
           continue;
         }
-        const shaped = clamp(levels[index], 0, 1) * activityRef.current * 0.965;
+        const shaped = clamp(levels[index], 0, 1) * activityRef.current;
         if (Math.abs(shaped - rendered[index]) < 0.001) {
           continue;
         }
@@ -337,9 +330,8 @@ function buildBands(analyser: AnalyserNode, barCount: number): CavaBand[] {
       weights[binIndex] = rawWeights[binIndex] / totalWeight;
     }
 
-    const centerFrequency = Math.sqrt(lowerFrequency * upperFrequency);
     const tiltDb =
-      TILT_EXPONENT * 20 * Math.log10(centerFrequency / SPECTRUM_MIN_HZ);
+      TILT_EXPONENT * 20 * Math.log10(upperFrequency / SPECTRUM_MIN_HZ);
     bands.push({ bins, weights, tiltDb });
     lowerFrequency = upperFrequency;
   }

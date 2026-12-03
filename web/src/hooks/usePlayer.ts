@@ -264,8 +264,6 @@ export function usePlayer(
         const node = context.createAnalyser();
         node.fftSize = 4096;
         node.smoothingTimeConstant = 0.35;
-        node.minDecibels = -90;
-        node.maxDecibels = -10;
 
         const capture = captureMethodFor(audio);
         let stream: MediaStream | null = null;
