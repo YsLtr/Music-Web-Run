@@ -262,8 +262,8 @@ export function usePlayer(
         }
 
         const node = context.createAnalyser();
-        node.fftSize = 2048;
-        node.smoothingTimeConstant = 0.6;
+        node.fftSize = 4096;
+        node.smoothingTimeConstant = 0.35;
         node.minDecibels = -90;
         node.maxDecibels = -10;
 
