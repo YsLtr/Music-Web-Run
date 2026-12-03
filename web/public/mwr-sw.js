@@ -257,11 +257,13 @@ async function startPrefetch(data) {
   }
 }
 
-async function fetchRemainder(state, offset) {
+async function fetchRemainder(state, offset, remainder) {
   let attempt = 0;
   while (!state.cancelled) {
     attempt += 1;
     const controller = new AbortController();
+    remainder.controller = controller;
+    remainder.reader = null;
     try {
       const response = await fetch(state.url, {
         headers: { Range: `bytes=${offset}-` },
@@ -286,7 +288,9 @@ async function fetchRemainder(state, offset) {
           response.status === 206 || retryableStatus(response.status),
         );
       }
-      return { controller, reader: response.body.getReader() };
+      const reader = response.body.getReader();
+      remainder.reader = reader;
+      return { controller, reader };
     } catch (error) {
       controller.abort();
       if (attempt >= PREFETCH_MAX_ATTEMPTS || !canRetry(error, state)) {
@@ -312,11 +316,6 @@ async function servePrefetch(request, state) {
 
     const offset = Math.min(state.prefixBytes, state.totalBytes);
     const remainder = { controller: null, reader: null };
-    if (!state.fileComplete && offset < state.totalBytes) {
-      const next = await fetchRemainder(state, offset);
-      remainder.controller = next.controller;
-      remainder.reader = next.reader;
-    }
 
     const headers = new Headers();
     for (const name of [
@@ -346,7 +345,7 @@ async function servePrefetch(request, state) {
           controller.enqueue(chunk);
         }
         state.chunks.length = 0;
-        if (remainder.reader) {
+        if (!state.fileComplete && offset < state.totalBytes) {
           void pump(state, controller, remainder, offset);
         } else {
           controller.close();
@@ -372,7 +371,7 @@ async function servePrefetch(request, state) {
 async function reconnectRemainder(state, offset, remainder) {
   remainder.reader?.cancel("reconnect").catch(() => undefined);
   remainder.controller?.abort();
-  const next = await fetchRemainder(state, offset);
+  const next = await fetchRemainder(state, offset, remainder);
   remainder.controller = next.controller;
   remainder.reader = next.reader;
   return next.reader;
@@ -382,6 +381,12 @@ async function pump(state, controller, remainder, offset) {
   let reader = remainder.reader;
   let reconnects = 0;
   try {
+    if (!reader) {
+      const next = await fetchRemainder(state, offset, remainder);
+      remainder.controller = next.controller;
+      remainder.reader = next.reader;
+      reader = next.reader;
+    }
     while (true) {
       let chunk;
       try {
