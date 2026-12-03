@@ -251,7 +251,80 @@ func Scan(root, cacheDir string, lyricsMinLines int, logger *slog.Logger) (*Snap
 		snapshot.ByID[snapshot.Tracks[index].ID] = index
 	}
 
+	cleanupCache(cacheDir, snapshot.Tracks, logger)
 	return snapshot, nil
+}
+
+func cleanupCache(cacheDir string, tracks []Track, logger *slog.Logger) {
+	active := make(map[string]struct{}, len(tracks)*2)
+	thumbnailKeys := make(map[string]struct{}, len(tracks))
+	for _, track := range tracks {
+		if track.CoverPath != "" {
+			active[filepath.Clean(track.CoverPath)] = struct{}{}
+			thumbnailKeys[track.ID+"-"+track.CoverRevision] = struct{}{}
+		}
+		if track.LyricsPath != "" {
+			active[filepath.Clean(track.LyricsPath)] = struct{}{}
+		}
+	}
+
+	removeUnusedCacheFiles(filepath.Join(cacheDir, CoversDir), active, logger)
+	removeUnusedCacheFiles(filepath.Join(cacheDir, LyricsDir), active, logger)
+	removeUnusedThumbnails(filepath.Join(cacheDir, ThumbsDir), thumbnailKeys, logger)
+}
+
+func removeUnusedCacheFiles(
+	directory string,
+	active map[string]struct{},
+	logger *slog.Logger,
+) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			logger.Warn("cannot inspect cache directory", "path", directory, "error", err)
+		}
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		path := filepath.Join(directory, entry.Name())
+		if active != nil {
+			if _, ok := active[filepath.Clean(path)]; ok {
+				continue
+			}
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			logger.Warn("cannot remove stale cache file", "path", path, "error", err)
+		}
+	}
+}
+
+func removeUnusedThumbnails(directory string, active map[string]struct{}, logger *slog.Logger) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			logger.Warn("cannot inspect thumbnail cache", "path", directory, "error", err)
+		}
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		base := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+		separator := strings.LastIndexByte(base, '-')
+		if separator > 0 {
+			if _, ok := active[base[:separator]]; ok {
+				continue
+			}
+		}
+		path := filepath.Join(directory, entry.Name())
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			logger.Warn("cannot remove stale thumbnail", "path", path, "error", err)
+		}
+	}
 }
 
 func readMetadata(path, cacheDir string, lyricsMinLines int, track *Track, logger *slog.Logger) {

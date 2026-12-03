@@ -6,7 +6,7 @@
 
 ## 功能
 
-- 扫描本地音乐目录，读取标题、艺术家、专辑、内嵌封面和内嵌 LRC。
+- 扫描本地音乐目录，读取标题、艺术家、专辑、内嵌封面和内嵌 LRC；运行中递归监听曲库，新增、删除、重命名或修改音频后去抖重扫，并清理不再使用的封面、歌词和缩略图缓存。
 - 无内嵌封面时使用固定 DOM/CSS 占位模板，不发起占位图片请求；`/api/tracks/*/cover` 只返回真实封面。
 - 系统媒体控件只在曲目有真实封面时附带封面图，避免把占位资源暴露给 Media Session。
 - 进入页面只请求静态资源、曲库列表和真实封面；选中歌曲后才请求音频。
@@ -96,6 +96,8 @@ make build-all
 | `-cors-origin` | `MWR_CORS_ORIGIN` | `*` |
 | `-memory-mb` | `MWR_MEMORY_MB` | `40` |
 | `-lyrics-min-lines` | `MWR_LYRICS_MIN_LINES` | `3` |
+| `-watch` | `MWR_WATCH` | `true` |
+| `-watch-debounce` | `MWR_WATCH_DEBOUNCE` | `1.5s` |
 | `-warm` | `MWR_WARM` | `false` |
 | `-warm-url` | `MWR_WARM_URL` | 空 |
 | `-warm-max-mb` | `MWR_WARM_MAX_MB` | `0` |
@@ -106,7 +108,7 @@ make build-all
 | `-warm-interval` | `MWR_WARM_INTERVAL` | `6h` |
 | `-log-level` | `MWR_LOG_LEVEL` | `info` |
 
-`-memory-mb 0` 关闭 Go 堆软限制；`-cors-origin` 为空时禁用 CORS；`-lyrics-min-lines 0` 不设歌词行数下限；`-warm-max-mb 0` 不限制单曲大小；`-warm-budget-mb 0` 不限制单轮预热总下载量。`-warm-concurrency` 会被限制在 `1–4`，`-lyrics-min-lines`、`-warm-max-mb`、`-warm-budget-mb` 为负数时按 `0` 处理，`-warm-timeout` 非正数时回退到 `10m`，`-warm-interval` 非正数时回退到 `6h`，`-warm-top 0` 表示不选曲预热。
+`-memory-mb 0` 关闭 Go 堆软限制；`-cors-origin` 为空时禁用 CORS；`-lyrics-min-lines 0` 不设歌词行数下限；`-watch=false` 关闭文件监听，`-watch-debounce` 控制连续文件事件合并后的静默时间；`-warm-max-mb 0` 不限制单曲大小；`-warm-budget-mb 0` 不限制单轮预热总下载量。`-warm-concurrency` 会被限制在 `1–4`，`-lyrics-min-lines`、`-warm-max-mb`、`-warm-budget-mb` 为负数时按 `0` 处理，`-warm-timeout` 非正数时回退到 `10m`，`-warm-interval` 非正数时回退到 `6h`，`-warm-top 0` 表示不选曲预热。
 
 示例：
 
@@ -123,7 +125,7 @@ MWR_ADDR=127.0.0.1:8090 \
 ./bin/mwr -version
 ```
 
-重新扫描曲库：
+曲库变化会自动重扫；需要强制重扫时可发送 `SIGHUP`：
 
 ```bash
 kill -HUP "$(pgrep -x mwr)"
@@ -183,7 +185,7 @@ WAV 与 WEBA 的自定义解析器只读取有限的元数据块；解析失败�
 
 ```text
 main.go                     HTTP 服务、配置、信号与优雅退出
-internal/library/           扫描、标签读取、WAV/WebM 元数据、缓存索引
+internal/library/           扫描、文件监听、标签读取、WAV/WebM 元数据、缓存索引
 internal/playcount/         7 天滚动播放计数与 Top 排名
 internal/artwork/           封面缩略图
 internal/server/            路由、缓存头、Range、JSON API
@@ -300,7 +302,7 @@ cd ..
 
 ## 已知边界
 
-- 扫描刷新通过 `SIGHUP` 或重启完成，不自动监听文件系统。
+- 自动刷新依赖 inotify；网络文件系统或其他收不到 inotify 事件的挂载仍需 `SIGHUP` 或重启。前端不使用推送，新曲库在刷新页面或手动重拉目录后显示；播放列表按曲目 ID 保存，曲库重排不会改变已有播放顺序。
 - 读取的是标签内嵌歌词；不扫描同名 `.lrc` 文件。
 - 音频按扩展名扫描；WebM 容器目前只识别 `.weba`，不会扫描 `.webm`。
 - 裸 AAC 通常没有标签结构；这类文件在没有可识别标签时会回退到文件名。

@@ -40,6 +40,8 @@ type config struct {
 	cors            string
 	memoryMB        int
 	lyricsMinLines  int
+	watchEnabled    bool
+	watchDebounce   time.Duration
 	warmEnabled     bool
 	warmURL         string
 	warmMaxMB       int
@@ -70,6 +72,31 @@ func main() {
 	if err := store.Reload(); err != nil {
 		logger.Error("initial music scan failed", "error", err)
 		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var watcher *library.Watcher
+	if cfg.watchEnabled {
+		created, watchErr := library.NewWatcher(library.WatchOptions{
+			Root:     cfg.musicDir,
+			Debounce: cfg.watchDebounce,
+			Logger:   logger,
+			Reload:   store.Reload,
+		})
+		if watchErr != nil {
+			logger.Warn("music library watcher disabled", "error", watchErr)
+		} else {
+			watcher = created
+			defer watcher.Close()
+			go watcher.Run(ctx)
+			logger.Info(
+				"music library watcher started",
+				"root", filepath.Clean(cfg.musicDir),
+				"debounce", cfg.watchDebounce,
+			)
+		}
 	}
 	playCounts := playcount.Open(cfg.cacheDir, 7*24*time.Hour, logger)
 
@@ -124,9 +151,6 @@ func main() {
 		MaxHeaderBytes:    1 << 20,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	reload := make(chan os.Signal, 1)
 	signal.Notify(reload, syscall.SIGHUP)
 	defer signal.Stop(reload)
@@ -156,6 +180,7 @@ func main() {
 		"cache_dir", filepath.Clean(cfg.cacheDir),
 		"base_path", cfg.basePath,
 		"lyrics_min_lines", cfg.lyricsMinLines,
+		"watch", watcher != nil,
 		"warm", warmer != nil,
 		"warm_top", cfg.warmTop,
 		"warm_interval", cfg.warmInterval,
@@ -211,6 +236,8 @@ func parseConfig() config {
 	flag.StringVar(&cfg.cors, "cors-origin", envDefault("MWR_CORS_ORIGIN", "*"), "Access-Control-Allow-Origin value; empty disables CORS")
 	flag.IntVar(&cfg.memoryMB, "memory-mb", envInt("MWR_MEMORY_MB", 40), "soft Go heap limit in MiB; 0 disables")
 	flag.IntVar(&cfg.lyricsMinLines, "lyrics-min-lines", envInt("MWR_LYRICS_MIN_LINES", 3), "minimum lyric lines; tracks with fewer lines are treated as instrumental")
+	flag.BoolVar(&cfg.watchEnabled, "watch", envBool("MWR_WATCH", true), "watch the music directory and rescan when files change")
+	flag.DurationVar(&cfg.watchDebounce, "watch-debounce", envDuration("MWR_WATCH_DEBOUNCE", library.DefaultWatchDebounce), "quiet period before filesystem changes trigger a rescan")
 	flag.BoolVar(&cfg.warmEnabled, "warm", envBool("MWR_WARM", false), "enable play-count based CDN cache warming")
 	flag.StringVar(&cfg.warmURL, "warm-url", envDefault("MWR_WARM_URL", ""), "public base URL used to warm the CDN cache")
 	flag.IntVar(&cfg.warmMaxMB, "warm-max-mb", envInt("MWR_WARM_MAX_MB", 0), "skip CDN warming for tracks larger than this MiB; 0 disables the limit")
@@ -228,6 +255,9 @@ func parseConfig() config {
 	}
 	if cfg.lyricsMinLines < 0 {
 		cfg.lyricsMinLines = 0
+	}
+	if cfg.watchDebounce <= 0 {
+		cfg.watchDebounce = library.DefaultWatchDebounce
 	}
 	if cfg.warmMaxMB < 0 {
 		cfg.warmMaxMB = 0
