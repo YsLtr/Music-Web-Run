@@ -1,5 +1,6 @@
 import { render } from "preact";
 import { App } from "./App";
+import { registerAudioPrefetchWorker } from "./lib/audioPrefetchWorker";
 import "./styles/base.css";
 import "./styles/transport.css";
 import "./styles/library.css";
@@ -9,5 +10,6 @@ import "./styles/vinyl.css";
 
 const root = document.getElementById("app");
 if (root) {
+  registerAudioPrefetchWorker();
   render(<App />, root);
 }

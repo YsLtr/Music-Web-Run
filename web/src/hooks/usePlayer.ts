@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import { audioURL, coverURL, recordPlay } from "../lib/api";
+import { audioURL, recordPlay } from "../lib/api";
+import { useCoverObjectURL } from "../lib/coverResources";
 import { prefetchLyrics } from "../lib/lyrics";
 import {
   cancelNextPrefetch,
+  claimNextPrefetch,
   isNextPrefetchEnabled,
   scheduleNextPrefetch,
 } from "../lib/prefetch";
@@ -471,7 +473,9 @@ export function usePlayer(
       if (!track) {
         return;
       }
-      cancelNextPrefetch();
+      if (!claimNextPrefetch(track)) {
+        cancelNextPrefetch();
+      }
       prefetchLyrics(track);
       const generation = requestRef.current + 1;
       requestRef.current = generation;
@@ -738,6 +742,7 @@ export function usePlayer(
   }, [audio, next, previous, seek, toggle]);
 
   const currentTrack = currentIndex >= 0 ? tracks[currentIndex] ?? null : null;
+  const coverArtworkURL = useCoverObjectURL(currentTrack, "large");
 
   useEffect(() => {
     document.title = currentTrack
@@ -754,17 +759,17 @@ export function usePlayer(
       title: currentTrack.title,
       artist: currentTrack.artist || "未知艺术家",
       album: currentTrack.album || "",
-      artwork: currentTrack.hasCover
+      artwork: currentTrack.hasCover && coverArtworkURL
         ? [
             {
-              src: coverURL(currentTrack, "large"),
+              src: coverArtworkURL,
               sizes: "720x720",
               type: "image/jpeg",
             },
           ]
         : [],
     });
-  }, [appName, currentTrack]);
+  }, [appName, coverArtworkURL, currentTrack]);
 
   useEffect(() => {
     return () => {

@@ -9,8 +9,8 @@ import { useLibrary } from "./hooks/useLibrary";
 import { useMediaQuery } from "./hooks/useMediaQuery";
 import { usePlayer } from "./hooks/usePlayer";
 import { useTheme } from "./hooks/useTheme";
-import { coverURL } from "./lib/api";
 import { themeVariables } from "./lib/colors";
+import { useCoverObjectURL } from "./lib/coverResources";
 import { applyThemeIcon } from "./lib/favicon";
 import type { ViewMode } from "./types";
 
@@ -70,7 +70,7 @@ export function App() {
   const hasCurrent = Boolean(player.currentTrack);
   const showLyrics = view === "lyrics" && Boolean(player.currentTrack);
   const instrumentalStage = showLyrics && !player.currentTrack?.hasLyrics;
-  const backdropURL = player.currentTrack?.hasCover ? coverURL(player.currentTrack, "large") : "";
+  const backdropURL = useCoverObjectURL(player.currentTrack, "large");
 
   useEffect(() => {
     applyThemeIcon(theme);

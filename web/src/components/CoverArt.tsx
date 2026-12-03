@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { coverURL } from "../lib/api";
+import { useCoverObjectURL } from "../lib/coverResources";
 import type { CoverSize, Track } from "../types";
 
 interface CoverArtProps {
@@ -11,13 +12,14 @@ interface CoverArtProps {
 
 export function CoverArt({ track, size = "thumb", eager = false, className = "" }: CoverArtProps) {
   const [failed, setFailed] = useState(false);
-  const url = track.hasCover ? coverURL(track, size) : "";
+  const sharedURL = useCoverObjectURL(size === "large" ? track : null, "large");
+  const url = size === "large" ? sharedURL : track.hasCover ? coverURL(track, size) : "";
 
   useEffect(() => {
     setFailed(false);
   }, [url]);
 
-  if (!track.hasCover || failed) {
+  if (!track.hasCover || failed || !url) {
     return <CoverPlaceholder className={className} label={`${track.title} 的默认封面`} />;
   }
 

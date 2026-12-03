@@ -1,5 +1,7 @@
 import type { Track } from "../types";
-import { audioURL, coverURL } from "./api";
+import { audioURL } from "./api";
+import { cancelAudioPrefetchInWorker, prefetchAudioInWorker } from "./audioPrefetchWorker";
+import { preloadCover } from "./coverResources";
 import { prefetchLyrics } from "./lyrics";
 
 const AUDIO_PREFETCH_DIVISOR = 4;
@@ -39,6 +41,7 @@ let target: Track | null = null;
 let targetKey = "";
 let timer = 0;
 let activeController: AbortController | null = null;
+let activeAudioURL = "";
 
 function trackKey(track: Track): string {
   return `${track.id}@${track.revision}`;
@@ -79,6 +82,11 @@ function clearTimer(): void {
 }
 
 function abortActive(): void {
+  const audioURLToCancel = activeAudioURL;
+  activeAudioURL = "";
+  if (audioURLToCancel) {
+    cancelAudioPrefetchInWorker(audioURLToCancel);
+  }
   const controller = activeController;
   activeController = null;
   controller?.abort();
@@ -136,6 +144,18 @@ export function cancelNextPrefetch(): void {
   targetKey = "";
 }
 
+export function claimNextPrefetch(track: Track | null | undefined): boolean {
+  if (!track || targetKey === "" || targetKey !== trackKey(track)) {
+    return false;
+  }
+  clearTimer();
+  target = null;
+  targetKey = "";
+  activeController = null;
+  activeAudioURL = "";
+  return true;
+}
+
 async function run(track: Track): Promise<void> {
   const key = trackKey(track);
   if (prefetchMode === "off" || targetKey !== key || saveDataEnabled()) {
@@ -157,12 +177,19 @@ async function run(track: Track): Promise<void> {
   const timeout = window.setTimeout(() => controller.abort(), AUDIO_TIMEOUT_MS);
   try {
     if (track.hasCover) {
-      void prefetchCover(track, controller.signal);
+      preloadCover(track, "large");
     }
     prefetchLyrics(track);
 
     if (audioPrefetchEnabled && !slowNetwork()) {
-      const ok = await prefetchAudioPrefix(track, controller.signal);
+      const prefixBytes = audioPrefetchBytes(track);
+      const url = audioURL(track);
+      activeAudioURL = url;
+      const workerStarted = await prefetchAudioInWorker(url, prefixBytes);
+      if (!workerStarted) {
+        activeAudioURL = "";
+      }
+      const ok = workerStarted || (await prefetchAudioPrefix(track, prefixBytes, controller.signal));
       if (!ok) {
         throw new Error("audio prefix prefetch failed");
       }
@@ -183,47 +210,28 @@ async function run(track: Track): Promise<void> {
   }
 }
 
-async function prefetchCover(track: Track, signal: AbortSignal): Promise<void> {
-  try {
-    const response = await fetch(coverURL(track, "large"), {
-      cache: "default",
-      signal,
-    });
-    if (response.status === 304) {
-      return;
-    }
-    if (!response.ok || !response.body) {
-      if (response.body) {
-        await response.body.cancel().catch(() => undefined);
-      }
-      return;
-    }
-    const contentType = response.headers.get("Content-Type")?.toLowerCase() ?? "";
-    if (contentType.startsWith("text/html")) {
-      await response.body.cancel().catch(() => undefined);
-      return;
-    }
-    const reader = response.body.getReader();
-    try {
-      while (!(await reader.read()).done) {}
-    } finally {
-      await reader.cancel().catch(() => undefined);
-    }
-  } catch {}
-}
-
-async function prefetchAudioPrefix(track: Track, signal: AbortSignal): Promise<boolean> {
+function audioPrefetchBytes(track: Track): number {
   const totalBytes = Math.trunc(track.bytes);
   if (totalBytes <= 0) {
-    return false;
+    return 0;
   }
-  const size = Math.max(
+  return Math.max(
     1,
     Math.min(
       Math.ceil(totalBytes / AUDIO_PREFETCH_DIVISOR),
       AUDIO_PREFETCH_MAX_BYTES,
     ),
   );
+}
+
+async function prefetchAudioPrefix(
+  track: Track,
+  size: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (size <= 0) {
+    return false;
+  }
 
   const response = await fetch(audioURL(track), {
     headers: {
