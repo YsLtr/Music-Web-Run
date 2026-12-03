@@ -2,10 +2,10 @@ import type { Track } from "../types";
 import { audioURL, coverURL } from "./api";
 import { prefetchLyrics } from "./lyrics";
 
-const AUDIO_PREFIX_BYTES = 256 * 1024;
+const AUDIO_PREFETCH_DIVISOR = 4;
 const PREFETCH_DELAY_MS = 1500;
 const AUDIO_SETTLE_DELAY_MS = 300;
-const AUDIO_TIMEOUT_MS = 12000;
+const AUDIO_TIMEOUT_MS = 60000;
 const FAILURE_COOLDOWN_MS = 30000;
 
 type PrefetchMode = "all" | "noaudio" | "off";
@@ -222,10 +222,11 @@ async function prefetchCover(track: Track, signal: AbortSignal): Promise<void> {
 }
 
 async function prefetchAudioPrefix(track: Track, signal: AbortSignal): Promise<boolean> {
-  const size = Math.min(AUDIO_PREFIX_BYTES, Math.max(0, Math.trunc(track.bytes)));
-  if (size <= 0) {
+  const totalBytes = Math.trunc(track.bytes);
+  if (totalBytes <= 0) {
     return false;
   }
+  const size = Math.max(1, Math.ceil(totalBytes / AUDIO_PREFETCH_DIVISOR));
 
   const response = await fetch(audioURL(track), {
     headers: {

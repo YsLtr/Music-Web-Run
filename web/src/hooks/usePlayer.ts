@@ -601,7 +601,6 @@ export function usePlayer(
     const onPlay = () => {
       setIsPlaying(true);
       setBuffering(false);
-      setPlaybackReady(false);
       clearLoadGuard();
       if ("mediaSession" in navigator) {
         navigator.mediaSession.playbackState = "playing";
@@ -612,7 +611,6 @@ export function usePlayer(
     };
     const onPause = () => {
       setIsPlaying(false);
-      setPlaybackReady(false);
       if (!retryingRef.current) {
         setBuffering(false);
         clearLoadGuard();
