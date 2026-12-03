@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { lyricIndexAtTime } from "../lib/lrc";
 import { getCachedLyrics, loadLyrics } from "../lib/lyrics";
 import type { LyricDocument, LyricLine, Track } from "../types";
-import { MusicNoteIcon, SparkIcon } from "./Icons";
+import { MusicNoteIcon } from "./Icons";
 
 const EMPTY_LINES: LyricLine[] = [];
 const REDUCED_MOTION =
@@ -203,10 +203,6 @@ export function LyricsView({
     >
       <div className="view-meta lyrics-meta">
         <div>
-          <span className="eyebrow">
-            <SparkIcon />
-            NOW PLAYING / LYRICS
-          </span>
           <h1>{track.title}</h1>
           <p>
             {track.artist || "未知艺术家"}

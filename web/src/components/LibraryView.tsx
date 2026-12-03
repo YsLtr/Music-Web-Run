@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
-import { ChevronRightIcon, MusicNoteIcon, PlayIcon, SearchIcon, SparkIcon } from "./Icons";
+import { ChevronRightIcon, MusicNoteIcon, PlayIcon, SearchIcon } from "./Icons";
 
 const SWIPE_COMMIT = 54;
 const SWIPE_LIMIT = 108;
@@ -64,10 +64,6 @@ export function LibraryView({
     <section className="view-stage library-view" aria-busy={loading} aria-label="音乐列表">
       <div className="view-meta library-heading">
         <div className="library-title">
-          <span className="eyebrow">
-            <SparkIcon />
-            THE COLLECTION
-          </span>
           <h1>音乐列表</h1>
           <p>
             {hasTracks ? (
