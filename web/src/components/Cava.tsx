@@ -12,8 +12,8 @@ const ORBIT_BAR_COUNT = 32;
 const MAX_BAR_COUNT = Math.max(FLOOR_BAR_COUNT, ORBIT_BAR_COUNT);
 const TARGET_FPS = 60;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
-const SPECTRUM_MIN_HZ = 55;
-const SPECTRUM_MAX_HZ = 4500;
+const SPECTRUM_MIN_HZ = 50;
+const SPECTRUM_MAX_HZ = 10000;
 
 const FLOOR_DB = -90;
 const CEIL_DB = -10;
@@ -288,11 +288,17 @@ function buildBands(analyser: AnalyserNode, barCount: number): CavaBand[] {
   const lastBin = analyser.frequencyBinCount - 1;
   const spectrumRatio = SPECTRUM_MAX_HZ / SPECTRUM_MIN_HZ;
   const bands: CavaBand[] = [];
+  let lowerFrequency = SPECTRUM_MIN_HZ;
 
   for (let index = 0; index < barCount; index += 1) {
-    const lowerFrequency = SPECTRUM_MIN_HZ * spectrumRatio ** (index / barCount);
-    const upperFrequency =
+    const idealUpperFrequency =
       SPECTRUM_MIN_HZ * spectrumRatio ** ((index + 1) / barCount);
+    // cava enforces at least one FFT bin per band so the lowest bars do not
+    // collapse onto the same bin. This slightly widens the first low bands.
+    const upperFrequency = Math.min(
+      SPECTRUM_MAX_HZ,
+      Math.max(idealUpperFrequency, lowerFrequency + binHz),
+    );
     const firstBin = clamp(
       Math.floor((lowerFrequency - binHz / 2) / binHz),
       0,
@@ -335,6 +341,7 @@ function buildBands(analyser: AnalyserNode, barCount: number): CavaBand[] {
     const tiltDb =
       TILT_EXPONENT * 20 * Math.log10(centerFrequency / SPECTRUM_MIN_HZ);
     bands.push({ bins, weights, tiltDb });
+    lowerFrequency = upperFrequency;
   }
 
   return bands;
