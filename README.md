@@ -1,7 +1,5 @@
 # Music-Web-Run · 音乐网页跑
 
-**MWR** · **音页** · 当前版本：`0.2.1`
-
 音乐网页跑（Music-Web-Run，缩写 MWR，简称音页）是一个为低资源设备设计的本地音乐网页播放器。服务端使用 Go，前端使用 Preact，生产环境只部署一个静态编译二进制，不需要 Node、Python、FFmpeg 或数据库。
 
 当前测试环境在 9 首曲目的曲库下测得服务端 RSS 约 **16 MiB**，低于 50 MB 目标。浏览器端生产包约 **56 KB JS + 43 KB CSS**（gzip 约 20.6 KB + 9.6 KB）。
@@ -53,18 +51,6 @@
 - **前端：Preact + Vite + 原生 DOM/CSS**
   - 运行时不是 SvelteKit/Next 之类的 Node 服务。
   - 无 UI 框架运行时膨胀；底部 CAVA 使用 24 个 CSS 合成层柱条，无歌词环绕模式使用 32 个；4096 点 FFT 经分数 bin 加权和最小带宽约束的 `50–10000Hz` 对数滤波器组，在幅度域求频带均值并按 cava 的 `0.85` 指数补偿频谱滚降，再叠加慢速自动增益，以 60 fps、cava 式 gravity/integral 平滑跟随音乐，避免单柱突降。分析副本以 0 增益汇点接入 `AudioContext`，不会二次出声。
-
-## 下载
-
-前往 [GitHub Releases](https://github.com/YsLtr/Music-Web-Run/releases) 下载 `v0.2.1` 或更新版本的静态二进制：
-
-| 架构 | 文件 |
-| --- | --- |
-| x86-64 | `mwr-linux-amd64` |
-| ARM64 | `mwr-linux-arm64` |
-| ARMv7 | `mwr-linux-armv7` |
-
-每个版本同时提供 `SHA256SUMS`。下载后可直接运行，不需要安装 Go、Node 或任何运行时依赖。
 
 ## 快速开始
 
@@ -304,27 +290,6 @@ cd ..
 ./bin/mwr -base-path /music/
 ```
 
-## 发布
-
-GitHub Actions 工作流位于 `.github/workflows/release.yml`。推送形如 `v0.2.1` 的标签会：
-
-1. 使用 `web/package-lock.json` 构建前端资源。
-2. 交叉编译 Linux `amd64`、`arm64` 和 `armv7` 静态二进制。
-3. 生成 `SHA256SUMS` 并创建对应 GitHub Release。
-
-发布 `v0.2.1`：
-
-```bash
-git tag v0.2.1
-git push origin v0.2.1
-```
-
-本地手动构建同一组版本：
-
-```bash
-make build-all
-```
-
 ## 资源与安全
 
 - 这是公共播放器，没有内置登录或上传功能。若不应公开，请在反向代理层加 Basic Auth、IP 白名单或访问策略。
@@ -332,34 +297,6 @@ make build-all
 - API 不返回绝对路径；音频与封面只能通过稳定 track ID 访问。
 - TLS 建议在反向代理/CDN 终止。
 - `MemoryMax=64M` 是 systemd cgroup 硬上限，`-memory-mb 40` 是 Go 堆软上限；如果曲库封面极大，先观察 `VmHWM` 再放宽。
-
-## 开发与验证
-
-```bash
-make check
-make test
-```
-
-可选浏览器回归脚本需要本机有 Brave/Chromium、`playwright-core`，并先启动 Music-Web-Run。它会验证：
-
-- 曲库加载、播放请求、列表/歌词唱片 2/5 露出比例与切换稳定性
-- 全局顶栏与列表列头已移除、精简摘要、曲目无底部横线、副标题只显示艺术家
-- 全局封面模糊背景、歌词切换、无歌词清空、封面整体取色
-- CAVA 全局图层、`captureStream()` 原生输出旁路与 `?cava=0` 逃生开关、均匀背景提亮、屏幕外根部、渐入渐出、暂停自然衰减、无 Canvas、无手势和遮罩
-- 多余网格、暗角、滚动渐隐和唱片阴影模糊已移除
-- 歌词不可选中，悬浮只命中文字，滚动期间暂停命中，换行滚动与高亮切换都在下一行时间戳处开始，滚动结束位置对齐当前行
-- 加载骨架和实际列表的容器、首行和列网格逐项对齐
-
-```bash
-mkdir -p .tools/browser-test
-cd .tools/browser-test
-npm init -y
-npm install playwright-core
-cp ../../scripts/browser-smoke.mjs .
-node browser-smoke.mjs
-```
-
-可用 `MWR_URL`、`MWR_SHOTS`、`MWR_BROWSER` 覆盖测试地址、截图目录和浏览器路径。
 
 ## 已知边界
 
