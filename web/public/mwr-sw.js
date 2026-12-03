@@ -1,4 +1,7 @@
 const PREFETCH_TIMEOUT_MS = 5 * 60 * 1000;
+const PREFETCH_MAX_ATTEMPTS = 3;
+const PREFETCH_RETRY_BASE_MS = 300;
+const PREFETCH_RETRY_MAX_MS = 1500;
 const prefetches = new Map();
 
 self.addEventListener("install", () => {
@@ -59,6 +62,137 @@ function parseContentRange(value) {
   };
 }
 
+function prefetchError(message, retryable) {
+  const error = new Error(message);
+  error.retryable = retryable;
+  return error;
+}
+
+function retryableStatus(status) {
+  return (
+    status === 408 ||
+    status === 425 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  );
+}
+
+function canRetry(error, state) {
+  if (state.cancelled || error?.name === "AbortError") {
+    return false;
+  }
+  return error?.retryable !== false;
+}
+
+function retryDelay(attempt) {
+  const base = Math.min(
+    PREFETCH_RETRY_BASE_MS * 2 ** (attempt - 1),
+    PREFETCH_RETRY_MAX_MS,
+  );
+  return base + Math.floor(Math.random() * 100);
+}
+
+function wait(ms) {
+  return new Promise((resolve) => self.setTimeout(resolve, ms));
+}
+
+async function readPrefixAttempt(state) {
+  const start = state.totalBytes > 0 ? state.prefixBytes : 0;
+  if (start >= state.limit) {
+    state.fileComplete = state.prefixBytes >= state.totalBytes;
+    return;
+  }
+
+  const response = await fetch(state.url, {
+    headers: { Range: `bytes=${start}-${state.limit - 1}` },
+    cache: "default",
+    signal: state.controller.signal,
+  });
+  if (response.status !== 206 || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    throw prefetchError(
+      `audio prefetch failed (${response.status})`,
+      response.status === 206 || retryableStatus(response.status),
+    );
+  }
+  const range = parseContentRange(response.headers.get("Content-Range"));
+  if (!range || range.start !== start || range.total <= 0 || range.end > state.limit - 1) {
+    await response.body.cancel().catch(() => undefined);
+    throw prefetchError("audio prefetch returned an unexpected range", false);
+  }
+  if (state.totalBytes > 0) {
+    const etag = state.headers.get("etag");
+    const nextETag = response.headers.get("etag");
+    if (range.total !== state.totalBytes || (etag && nextETag && etag !== nextETag)) {
+      await response.body.cancel().catch(() => undefined);
+      throw prefetchError("audio prefetch changed during retry", false);
+    }
+  }
+  if (start === 0) {
+    state.status = response.status;
+    state.statusText = response.statusText;
+    state.headers = response.headers;
+    state.totalBytes = range.total;
+  }
+  state.reader = response.body.getReader();
+  state.readyResolve?.();
+
+  try {
+    while (!state.cancelled && !state.claimed && state.prefixBytes < state.limit) {
+      const chunk = await state.reader.read();
+      if (chunk.done) {
+        state.fileComplete = state.prefixBytes >= state.totalBytes;
+        break;
+      }
+      if (chunk.value?.byteLength) {
+        state.chunks.push(chunk.value);
+        state.prefixBytes += chunk.value.byteLength;
+      }
+    }
+  } finally {
+    const reader = state.reader;
+    state.reader = null;
+    await reader?.cancel("prefix complete").catch(() => undefined);
+  }
+  if (!state.fileComplete) {
+    state.fileComplete = state.prefixBytes >= state.totalBytes;
+  }
+}
+
+async function fillPrefix(state) {
+  let attempt = 0;
+  let lastError = null;
+  while (!state.cancelled) {
+    if (state.claimed) {
+      if (lastError) {
+        throw lastError;
+      }
+      return;
+    }
+    attempt += 1;
+    try {
+      await readPrefixAttempt(state);
+      return;
+    } catch (error) {
+      if (state.cancelled) {
+        return;
+      }
+      lastError = error;
+      if (
+        state.claimed ||
+        attempt >= PREFETCH_MAX_ATTEMPTS ||
+        !canRetry(error, state)
+      ) {
+        throw error;
+      }
+      await wait(retryDelay(attempt));
+    }
+  }
+}
+
 async function startPrefetch(data) {
   const url = typeof data.url === "string" ? data.url : "";
   const limit = Math.max(1, Math.min(Number(data.limit) || 0, 10 * 1024 * 1024));
@@ -105,41 +239,7 @@ async function startPrefetch(data) {
   prefetches.set(url, state);
 
   try {
-    const response = await fetch(url, {
-      headers: { Range: `bytes=0-${limit - 1}` },
-      cache: "default",
-      signal: state.controller.signal,
-    });
-    if (response.status !== 206 || !response.body) {
-      throw new Error(`audio prefetch failed (${response.status})`);
-    }
-    const range = parseContentRange(response.headers.get("Content-Range"));
-    if (!range || range.start !== 0 || range.total <= 0 || range.end > limit - 1) {
-      throw new Error("audio prefetch returned an unexpected range");
-    }
-    state.status = response.status;
-    state.statusText = response.statusText;
-    state.headers = response.headers;
-    state.totalBytes = range.total;
-    state.reader = response.body.getReader();
-    state.readyResolve?.();
-
-    while (!state.cancelled && !state.claimed && state.prefixBytes < limit) {
-      const chunk = await state.reader.read();
-      if (chunk.done) {
-        state.fileComplete = true;
-        break;
-      }
-      if (chunk.value?.byteLength) {
-        state.chunks.push(chunk.value);
-        state.prefixBytes += chunk.value.byteLength;
-      }
-    }
-    if (!state.fileComplete) {
-      state.fileComplete = state.prefixBytes >= state.totalBytes;
-      state.reader.cancel("prefix complete").catch(() => undefined);
-    }
-    state.reader = null;
+    await fillPrefix(state);
     state.pauseResolve?.();
     if (state.cancelled || state.claimed) {
       return;
@@ -157,6 +257,47 @@ async function startPrefetch(data) {
   }
 }
 
+async function fetchRemainder(state, offset) {
+  let attempt = 0;
+  while (!state.cancelled) {
+    attempt += 1;
+    const controller = new AbortController();
+    try {
+      const response = await fetch(state.url, {
+        headers: { Range: `bytes=${offset}-` },
+        cache: "default",
+        signal: controller.signal,
+      });
+      const range = parseContentRange(response.headers.get("Content-Range"));
+      const etag = state.headers.get("etag");
+      const nextETag = response.headers.get("etag");
+      if (
+        response.status !== 206 ||
+        !response.body ||
+        !range ||
+        range.start !== offset ||
+        range.end !== state.totalBytes - 1 ||
+        range.total !== state.totalBytes ||
+        (etag && nextETag && etag !== nextETag)
+      ) {
+        await response.body?.cancel().catch(() => undefined);
+        throw prefetchError(
+          "cannot continue audio prefetch",
+          response.status === 206 || retryableStatus(response.status),
+        );
+      }
+      return { controller, reader: response.body.getReader() };
+    } catch (error) {
+      controller.abort();
+      if (attempt >= PREFETCH_MAX_ATTEMPTS || !canRetry(error, state)) {
+        throw error;
+      }
+      await wait(retryDelay(attempt));
+    }
+  }
+  throw prefetchError("audio prefetch cancelled", false);
+}
+
 async function servePrefetch(request, state) {
   state.claimed = true;
   prefetches.delete(state.url);
@@ -170,27 +311,11 @@ async function servePrefetch(request, state) {
     }
 
     const offset = Math.min(state.prefixBytes, state.totalBytes);
-    let remainderController = null;
-    let remainderReader = null;
+    const remainder = { controller: null, reader: null };
     if (!state.fileComplete && offset < state.totalBytes) {
-      remainderController = new AbortController();
-      const remainder = await fetch(state.url, {
-        headers: { Range: `bytes=${offset}-` },
-        cache: "default",
-        signal: remainderController.signal,
-      });
-      const range = parseContentRange(remainder.headers.get("Content-Range"));
-      if (
-        remainder.status !== 206 ||
-        !remainder.body ||
-        !range ||
-        range.start !== offset ||
-        range.end !== state.totalBytes - 1 ||
-        range.total !== state.totalBytes
-      ) {
-        throw new Error("cannot continue audio prefetch");
-      }
-      remainderReader = remainder.body.getReader();
+      const next = await fetchRemainder(state, offset);
+      remainder.controller = next.controller;
+      remainder.reader = next.reader;
     }
 
     const headers = new Headers();
@@ -221,8 +346,8 @@ async function servePrefetch(request, state) {
           controller.enqueue(chunk);
         }
         state.chunks.length = 0;
-        if (remainderReader) {
-          void pump(remainderReader, controller);
+        if (remainder.reader) {
+          void pump(state, controller, remainder, offset);
         } else {
           controller.close();
         }
@@ -230,8 +355,8 @@ async function servePrefetch(request, state) {
       cancel(reason) {
         state.cancelled = true;
         state.controller.abort();
-        remainderController?.abort();
-        remainderReader?.cancel(reason).catch(() => undefined);
+        remainder.controller?.abort();
+        remainder.reader?.cancel(reason).catch(() => undefined);
       },
     });
     return new Response(stream, {
@@ -244,19 +369,51 @@ async function servePrefetch(request, state) {
   }
 }
 
-async function pump(reader, controller) {
+async function reconnectRemainder(state, offset, remainder) {
+  remainder.reader?.cancel("reconnect").catch(() => undefined);
+  remainder.controller?.abort();
+  const next = await fetchRemainder(state, offset);
+  remainder.controller = next.controller;
+  remainder.reader = next.reader;
+  return next.reader;
+}
+
+async function pump(state, controller, remainder, offset) {
+  let reader = remainder.reader;
+  let reconnects = 0;
   try {
     while (true) {
-      const chunk = await reader.read();
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (state.cancelled || reconnects >= PREFETCH_MAX_ATTEMPTS) {
+          throw error;
+        }
+        reconnects += 1;
+        reader = await reconnectRemainder(state, offset, remainder);
+        continue;
+      }
       if (chunk.done) {
-        controller.close();
-        return;
+        if (offset >= state.totalBytes) {
+          controller.close();
+          return;
+        }
+        if (reconnects >= PREFETCH_MAX_ATTEMPTS) {
+          throw prefetchError("audio prefetch ended before completion", true);
+        }
+        reconnects += 1;
+        reader = await reconnectRemainder(state, offset, remainder);
+        continue;
       }
       if (chunk.value?.byteLength) {
         controller.enqueue(chunk.value);
+        offset += chunk.value.byteLength;
       }
     }
   } catch (error) {
-    controller.error(error);
+    if (!state.cancelled) {
+      controller.error(error);
+    }
   }
 }
