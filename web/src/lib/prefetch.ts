@@ -183,15 +183,17 @@ async function run(track: Track): Promise<void> {
 
     if (audioPrefetchEnabled && !slowNetwork()) {
       const prefixBytes = audioPrefetchBytes(track);
-      const url = audioURL(track);
-      activeAudioURL = url;
-      const workerStarted = await prefetchAudioInWorker(url, prefixBytes);
-      if (!workerStarted) {
-        activeAudioURL = "";
-      }
-      const ok = workerStarted || (await prefetchAudioPrefix(track, prefixBytes, controller.signal));
-      if (!ok) {
-        throw new Error("audio prefix prefetch failed");
+      if (prefixBytes > 0) {
+        const url = audioURL(track);
+        activeAudioURL = url;
+        const workerStarted = await prefetchAudioInWorker(url, prefixBytes);
+        if (!workerStarted) {
+          activeAudioURL = "";
+        }
+        const ok = workerStarted || (await prefetchAudioPrefix(track, prefixBytes, controller.signal));
+        if (!ok) {
+          throw new Error("audio prefix prefetch failed");
+        }
       }
     }
 
@@ -211,6 +213,9 @@ async function run(track: Track): Promise<void> {
 }
 
 function audioPrefetchBytes(track: Track): number {
+  if (track.format.toUpperCase() === "WAV") {
+    return 0;
+  }
   const totalBytes = Math.trunc(track.bytes);
   if (totalBytes <= 0) {
     return 0;

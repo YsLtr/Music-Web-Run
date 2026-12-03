@@ -173,6 +173,13 @@ func (s *Server) handleAudio(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
 	w.Header().Set("ETag", fmt.Sprintf(`"audio-%s"`, track.Revision))
+	if strings.EqualFold(filepath.Ext(track.Path), ".wav") {
+		if size, ok := wavPlayableSize(file, info.Size()); ok {
+			w.Header().Set("ETag", fmt.Sprintf(`"audio-%s-trim"`, track.Revision))
+			http.ServeContent(w, r, filepath.Base(track.Path), info.ModTime(), newTrimmedWAV(file, size))
+			return
+		}
+	}
 	http.ServeContent(w, r, filepath.Base(track.Path), info.ModTime(), file)
 }
 

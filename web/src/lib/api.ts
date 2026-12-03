@@ -14,7 +14,8 @@ export function coverURL(track: Track, size: CoverSize = "thumb"): string {
 
 export function audioURL(track: Track): string {
   const url = apiURL(`tracks/${track.id}/audio`);
-  url.searchParams.set("v", track.revision);
+  const revision = track.format.toUpperCase() === "WAV" ? `${track.revision}-trim` : track.revision;
+  url.searchParams.set("v", revision);
   return url.toString();
 }
 
