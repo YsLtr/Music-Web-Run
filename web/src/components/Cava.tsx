@@ -33,11 +33,9 @@ const AGC_BOOST_SECONDS = 8;
 const AGC_PEAK_RELEASE_SECONDS = 2.5;
 
 // cavacore's smoothing defaults: noise_reduction 0.77, fall step 0.028 per
-// 60 fps frame, and an integral filter. The attack retention is raised so the
-// visual keeps its existing snap while the release follows cava's gravity.
+// frame, gravity scaling by framerate, and an integral filter.
 const NOISE_REDUCTION = 0.77;
 const GRAVITY_FALL_STEP = 0.028;
-const INTEGRAL_ATTACK_RETENTION = 0.5;
 const SILENCE_LEVEL = 0.003;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
@@ -56,6 +54,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
   const renderedLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const peakRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const fallRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
+  const gravityRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const agcRef = useRef(1);
   const agcPeakRef = useRef(0);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -69,6 +68,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
       analyserRef.current = analyser;
       peakRef.current.fill(0);
       fallRef.current.fill(0);
+      gravityRef.current.fill(0);
       agcRef.current = 1;
       agcPeakRef.current = 0;
     }
@@ -187,37 +187,33 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
 
       const frameScale = deltaSeconds * 60;
       const framerateMod = 1.1 * frameScale;
-      const gravityMod =
-        (framerateMod ** 2.5) * 2 / NOISE_REDUCTION;
-      const attackRetention = INTEGRAL_ATTACK_RETENTION ** frameScale;
-      const releaseRetention = NOISE_REDUCTION ** frameScale;
+      const gravityMod = (framerateMod ** 2.5) * 2 / NOISE_REDUCTION;
+      const integralMod = framerateMod ** 0.1;
+      const retention = NOISE_REDUCTION / integralMod;
       const peaks = peakRef.current;
       const falls = fallRef.current;
+      const gravities = gravityRef.current;
 
       for (let index = 0; index < barCount; index += 1) {
         const target = targets[index];
-        const previous = levels[index];
         let gravityLevel: number;
-        let retention: number;
 
-        if (target >= previous) {
+        if (target < gravities[index]) {
+          const fall = falls[index] + GRAVITY_FALL_STEP;
+          falls[index] = fall;
+          gravityLevel = peaks[index] * (1 - fall * fall * gravityMod);
+          if (gravityLevel < 0) {
+            gravityLevel = 0;
+          }
+        } else {
+          gravityLevel = target;
           peaks[index] = target;
           falls[index] = 0;
-          gravityLevel = target;
-          retention = attackRetention;
-        } else {
-          const fall = falls[index] + GRAVITY_FALL_STEP * frameScale;
-          falls[index] = fall;
-          peaks[index] = Math.max(peaks[index], target);
-          gravityLevel = Math.max(
-            target,
-            peaks[index] * (1 - fall * fall * gravityMod),
-            0,
-          );
-          retention = releaseRetention;
         }
 
-        levels[index] = previous * retention + gravityLevel * (1 - retention);
+        gravities[index] = gravityLevel;
+        levels[index] =
+          levels[index] * retention + gravityLevel * (1 - retention);
         if (levels[index] < 0.0015) {
           levels[index] = 0;
         }
