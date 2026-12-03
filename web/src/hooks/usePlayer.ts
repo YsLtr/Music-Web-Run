@@ -403,7 +403,7 @@ export function usePlayer(
       }
       if (kind === "decode") {
         cancelRetry();
-        setError("音频解码失败，文件可能损坏或浏览器不支持其编码");
+        setError("音频解码失败");
         setIsPlaying(false);
         setBuffering(false);
         return;
@@ -415,8 +415,8 @@ export function usePlayer(
         cancelRetry();
         setError(
           kind === "unsupported"
-            ? "音频加载失败：可能是 CDN 冷启动超时，也可能是浏览器不支持该格式"
-            : "音频加载失败：CDN 首包超时或网络中断，请重试",
+            ? "音频加载失败：音频格式不受支持"
+            : "音频加载失败：未获取到可播放的音频数据",
         );
         setIsPlaying(false);
         setBuffering(false);
@@ -427,7 +427,7 @@ export function usePlayer(
       retry.attempts += 1;
       retry.resumeAt = Number.isFinite(audio.currentTime) && audio.currentTime > 0.5 ? audio.currentTime : 0;
       const attempt = retry.attempts;
-      setError(`CDN 冷启动超时，正在重试（${attempt}/${MAX_RETRIES}）…`);
+      setError(`音频加载失败，正在重试（${attempt}/${MAX_RETRIES}）…`);
       setBuffering(true);
       setIsPlaying(false);
       retry.timer = window.setTimeout(() => {
