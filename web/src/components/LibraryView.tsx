@@ -644,34 +644,39 @@ export function LibraryView({
               aria-label="切换音乐列表与播放列表"
               title="切换音乐列表与播放列表"
             >
-              {switchBurst ? (
-                <span
-                  key={`glow-${switchBurst}`}
-                  className="library-mode-switch-glow"
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span className="library-mode-switch-glyph">
-                <ArrowSwitchIcon size={16} />
+              <span className="library-mode-switch-icon">
+                <span className="library-mode-switch-glyph">
+                  <ArrowSwitchIcon size={16} />
+                </span>
+                {switchBurst ? (
+                  <>
+                    <span
+                      key={`left-half-${switchBurst}`}
+                      className="library-mode-switch-half is-left"
+                      aria-hidden="true"
+                    >
+                      <span className="library-mode-switch-arrow is-out">
+                        <ArrowSwitchIcon size={16} />
+                      </span>
+                      <span className="library-mode-switch-arrow is-in">
+                        <ArrowSwitchIcon size={16} />
+                      </span>
+                    </span>
+                    <span
+                      key={`right-half-${switchBurst}`}
+                      className="library-mode-switch-half is-right"
+                      aria-hidden="true"
+                    >
+                      <span className="library-mode-switch-arrow is-out">
+                        <ArrowSwitchIcon size={16} />
+                      </span>
+                      <span className="library-mode-switch-arrow is-in">
+                        <ArrowSwitchIcon size={16} />
+                      </span>
+                    </span>
+                  </>
+                ) : null}
               </span>
-              {switchBurst ? (
-                <>
-                  <span
-                    key={`left-${switchBurst}`}
-                    className="library-mode-switch-fly is-left"
-                    aria-hidden="true"
-                  >
-                    <ArrowSwitchIcon size={16} />
-                  </span>
-                  <span
-                    key={`right-${switchBurst}`}
-                    className="library-mode-switch-fly is-right"
-                    aria-hidden="true"
-                  >
-                    <ArrowSwitchIcon size={16} />
-                  </span>
-                </>
-              ) : null}
             </button>
           </div>
           <p>

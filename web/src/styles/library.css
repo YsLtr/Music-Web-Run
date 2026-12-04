@@ -41,102 +41,128 @@
   transform: rotate(90deg);
 }
 
-.library-mode-switch-glyph {
-  display: inline-grid;
+.library-mode-switch-icon {
+  position: relative;
+  display: grid;
   place-items: center;
-  transition: opacity 80ms linear;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+}
+
+.library-mode-switch-glyph {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
 }
 
 .library-mode-switch.is-bursting .library-mode-switch-glyph {
   opacity: 0;
 }
 
-.library-mode-switch-glow {
-  position: absolute;
-  inset: -4px;
-  z-index: 0;
-  border-radius: 10px;
-  background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.24), transparent 72%);
-  box-shadow:
-    0 0 0 1px rgb(var(--accent-rgb) / 0.38),
-    0 0 18px rgb(var(--accent-rgb) / 0.34);
-  animation: library-switch-flash 640ms var(--ease-out) both;
-  pointer-events: none;
+.library-mode-switch.is-bursting {
+  animation: library-switch-tint 760ms var(--ease-out) both;
 }
 
-.library-mode-switch-fly {
+.library-mode-switch-half {
   position: absolute;
   inset: 0;
   z-index: 2;
   display: grid;
   place-items: center;
-  color: var(--accent);
-  animation-duration: 640ms;
-  animation-fill-mode: both;
   pointer-events: none;
-  will-change: transform, opacity;
 }
 
-.library-mode-switch-fly.is-left {
-  clip-path: inset(0 50% 0 0);
-  animation-name: library-switch-fly-up;
-  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+.library-mode-switch-half.is-left {
+  clip-path: inset(0 calc(50% - 0.5px) 0 0);
 }
 
-.library-mode-switch-fly.is-right {
-  clip-path: inset(0 0 0 50%);
-  animation-name: library-switch-fly-down;
-  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+.library-mode-switch-half.is-right {
+  clip-path: inset(0 0 0 calc(50% - 0.5px));
 }
 
-@keyframes library-switch-flash {
+.library-mode-switch-arrow {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  animation-duration: 400ms;
+  animation-fill-mode: both;
+  animation-timing-function: ease;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.library-mode-switch-arrow.is-out {
+  z-index: 2;
+}
+
+.library-mode-switch-arrow.is-in {
+  z-index: 1;
+}
+
+.library-mode-switch-half.is-left .library-mode-switch-arrow.is-out {
+  animation-name: library-switch-cycle-out-up;
+}
+
+.library-mode-switch-half.is-left .library-mode-switch-arrow.is-in {
+  animation-name: library-switch-cycle-in-up;
+}
+
+.library-mode-switch-half.is-right .library-mode-switch-arrow.is-out {
+  animation-name: library-switch-cycle-out-down;
+}
+
+.library-mode-switch-half.is-right .library-mode-switch-arrow.is-in {
+  animation-name: library-switch-cycle-in-down;
+}
+
+@keyframes library-switch-tint {
   0% {
-    opacity: 0;
-    transform: scale(0.82);
+    color: var(--muted-strong);
   }
-  22% {
-    opacity: 1;
-    transform: scale(1);
+  12%,
+  78% {
+    color: var(--accent);
   }
   100% {
-    opacity: 0;
-    transform: scale(1.18);
+    color: var(--muted-strong);
   }
 }
 
-@keyframes library-switch-fly-up {
-  0% {
-    opacity: 0;
+@keyframes library-switch-cycle-out-up {
+  from {
     transform: translateY(0);
   }
-  12% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  58% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-22px);
+  to {
+    transform: translateY(-100%);
   }
 }
 
-@keyframes library-switch-fly-down {
-  0% {
-    opacity: 0;
+@keyframes library-switch-cycle-in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
     transform: translateY(0);
   }
-  12% {
-    opacity: 1;
+}
+
+@keyframes library-switch-cycle-out-down {
+  from {
     transform: translateY(0);
   }
-  58% {
-    opacity: 1;
+  to {
+    transform: translateY(100%);
   }
-  100% {
-    opacity: 0;
-    transform: translateY(22px);
+}
+
+@keyframes library-switch-cycle-in-down {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
   }
 }
 
@@ -147,11 +173,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .library-mode-switch-fly {
+  .library-mode-switch-half {
     display: none;
   }
 
-  .library-mode-switch-glow {
+  .library-mode-switch.is-bursting .library-mode-switch-glyph {
+    opacity: 1;
+  }
+
+  .library-mode-switch.is-bursting {
     animation-duration: 320ms;
   }
 }
