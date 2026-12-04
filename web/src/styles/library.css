@@ -184,7 +184,7 @@
 .track-row,
 .skeleton-row {
   display: grid;
-  grid-template-columns: 36px 54px minmax(190px, 1.7fr) minmax(110px, 0.75fr) 104px 34px;
+  grid-template-columns: 36px 54px minmax(190px, 1.7fr) minmax(110px, 0.75fr) 104px;
   align-items: center;
   gap: 14px;
   position: relative;
@@ -551,28 +551,6 @@
   background: rgb(var(--accent-rgb) / 0.05);
 }
 
-.track-tail {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  color: rgb(133 139 141 / 0.5);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .track-row:hover .track-tail {
-    color: var(--ink-soft);
-  }
-}
-
-.now-label {
-  color: var(--accent);
-  font-size: 6.5px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  text-orientation: mixed;
-  writing-mode: vertical-rl;
-}
-
 .track-skeleton {
   display: flex;
   flex-direction: column;
@@ -587,8 +565,7 @@
 
 .skeleton-number,
 .skeleton-album,
-.skeleton-file,
-.skeleton-tail {
+.skeleton-file {
   min-width: 0;
 }
 
@@ -601,8 +578,7 @@
 .skeleton-cover,
 .skeleton-main i,
 .skeleton-album::before,
-.skeleton-file::before,
-.skeleton-tail::before {
+.skeleton-file::before {
   background: linear-gradient(90deg, rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.035));
   background-size: 220% 100%;
   animation: skeleton-wave 1.5s ease-in-out infinite;
@@ -647,8 +623,7 @@
 }
 
 .skeleton-album::before,
-.skeleton-file::before,
-.skeleton-tail::before {
+.skeleton-file::before {
   content: "";
   display: block;
 }
@@ -663,17 +638,6 @@
   width: 72px;
   height: 20px;
   border-radius: 5px;
-}
-
-.skeleton-tail {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.skeleton-tail::before {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
 }
 
 .empty-library,
@@ -811,7 +775,7 @@
 
   .track-row,
   .skeleton-row {
-    grid-template-columns: 33px 50px minmax(0, 1fr) 88px 38px;
+    grid-template-columns: 33px 50px minmax(0, 1fr) 88px;
     gap: 10px;
   }
 
@@ -867,7 +831,7 @@
 
   .track-row,
   .skeleton-row {
-    grid-template-columns: 28px 46px minmax(0, 1fr) 24px;
+    grid-template-columns: 28px 46px minmax(0, 1fr) 38px;
     min-height: 63px;
     padding-top: 7px;
     padding-bottom: 7px;
@@ -883,9 +847,30 @@
     height: 44px;
   }
 
-  .track-file,
-  .skeleton-file {
+  .track-file {
+    justify-content: flex-end;
+    gap: 0;
+  }
+
+  .track-size {
     display: none;
+  }
+
+  .format-pill {
+    min-width: 33px;
+    min-height: 18px;
+    padding: 0 4px;
+    font-size: 6.5px;
+  }
+
+  .skeleton-file {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .skeleton-file::before {
+    width: 33px;
+    height: 18px;
   }
 
   .track-main strong {
@@ -898,15 +883,6 @@
 
   .track-main > span {
     font-size: 8px;
-  }
-
-  .now-label {
-    display: none;
-  }
-
-  .track-tail svg {
-    width: 12px;
-    height: 12px;
   }
 
   .skeleton-cover {
@@ -927,7 +903,7 @@
 
   .track-row,
   .skeleton-row {
-    grid-template-columns: 22px 42px minmax(0, 1fr) 20px;
+    grid-template-columns: 22px 42px minmax(0, 1fr) 33px;
     gap: 7px;
     padding-left: 6px;
     padding-right: 8px;

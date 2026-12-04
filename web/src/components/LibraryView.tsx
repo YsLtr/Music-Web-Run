@@ -324,10 +324,7 @@ function TrackRow({
         <span className="track-album">{track.album || "—"}</span>
         <span className="track-file">
           <span className="format-pill">{track.format}</span>
-          <span>{formatBytes(track.bytes)}</span>
-        </span>
-        <span className="track-tail">
-          {active && playing ? <span className="now-label">PLAYING</span> : <PlayIcon size={14} />}
+          <span className="track-size">{formatBytes(track.bytes)}</span>
         </span>
       </button>
       <button
@@ -365,7 +362,6 @@ function TrackSkeleton() {
           </span>
           <span className="skeleton-album" aria-hidden="true" />
           <span className="skeleton-file" aria-hidden="true" />
-          <span className="skeleton-tail" aria-hidden="true" />
         </div>
       ))}
     </div>
