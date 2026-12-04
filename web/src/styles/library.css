@@ -23,6 +23,7 @@
 }
 
 .library-mode-switch {
+  position: relative;
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
@@ -35,14 +36,123 @@
   transition: color 180ms var(--ease-out);
 }
 
-.library-mode-switch > svg {
+.library-mode-switch svg {
   display: block;
   transform: rotate(90deg);
+}
+
+.library-mode-switch-glyph {
+  display: inline-grid;
+  place-items: center;
+  transition: opacity 80ms linear;
+}
+
+.library-mode-switch.is-bursting .library-mode-switch-glyph {
+  opacity: 0;
+}
+
+.library-mode-switch-glow {
+  position: absolute;
+  inset: -4px;
+  z-index: 0;
+  border-radius: 10px;
+  background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.24), transparent 72%);
+  box-shadow:
+    0 0 0 1px rgb(var(--accent-rgb) / 0.38),
+    0 0 18px rgb(var(--accent-rgb) / 0.34);
+  animation: library-switch-flash 640ms var(--ease-out) both;
+  pointer-events: none;
+}
+
+.library-mode-switch-fly {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  animation-duration: 640ms;
+  animation-fill-mode: both;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.library-mode-switch-fly.is-left {
+  clip-path: inset(0 50% 0 0);
+  animation-name: library-switch-fly-up;
+  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+.library-mode-switch-fly.is-right {
+  clip-path: inset(0 0 0 50%);
+  animation-name: library-switch-fly-down;
+  animation-timing-function: cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+@keyframes library-switch-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes library-switch-fly-up {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+}
+
+@keyframes library-switch-fly-down {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .library-mode-switch:hover {
     color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-mode-switch-fly {
+    display: none;
+  }
+
+  .library-mode-switch-glow {
+    animation-duration: 320ms;
   }
 }
 

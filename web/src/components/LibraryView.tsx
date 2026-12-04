@@ -116,6 +116,7 @@ export function LibraryView({
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<LibraryMode>("library");
   const [reorder, setReorder] = useState<ReorderState | null>(null);
+  const [switchBurst, setSwitchBurst] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -127,6 +128,7 @@ export function LibraryView({
   const pendingLocateIdRef = useRef<string | null>(null);
   const locateScrollFrameRef = useRef<number | null>(null);
   const locateRingAnimationsRef = useRef<Animation[]>([]);
+  const switchBurstTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -313,6 +315,17 @@ export function LibraryView({
       });
   };
 
+  const triggerSwitchBurst = () => {
+    if (switchBurstTimerRef.current !== null) {
+      window.clearTimeout(switchBurstTimerRef.current);
+    }
+    setSwitchBurst((current) => current + 1);
+    switchBurstTimerRef.current = window.setTimeout(() => {
+      switchBurstTimerRef.current = null;
+      setSwitchBurst(0);
+    }, 760);
+  };
+
   const scrollRowToSectionCenter = (shell: HTMLElement, onSettled?: () => void) => {
     const scroll = scrollRef.current;
     const section = sectionRef.current;
@@ -360,6 +373,9 @@ export function LibraryView({
     return () => {
       stopLocateScroll();
       cancelLocateRing();
+      if (switchBurstTimerRef.current !== null) {
+        window.clearTimeout(switchBurstTimerRef.current);
+      }
     };
   }, []);
 
@@ -377,6 +393,7 @@ export function LibraryView({
         ? playlist.includes(track.id)
         : tracks.some((candidate) => candidate.id === track.id);
     if (!presentInMode) {
+      triggerSwitchBurst();
       return;
     }
     const needle = query.trim().toLocaleLowerCase();
@@ -387,7 +404,7 @@ export function LibraryView({
     }
     const shell = findRowShell(track.id);
     if (!shell) {
-      pendingLocateIdRef.current = track.id;
+      triggerSwitchBurst();
       return;
     }
     scrollRowToSectionCenter(shell, () => playLocateRing(shell));
@@ -627,12 +644,39 @@ export function LibraryView({
             <h1>{showingPlaylist ? "播放列表" : "音乐列表"}</h1>
             <button
               type="button"
-              className="library-mode-switch"
+              className={`library-mode-switch ${switchBurst ? "is-bursting" : ""}`}
               onClick={toggleMode}
               aria-label="切换音乐列表与播放列表"
               title="切换音乐列表与播放列表"
             >
-              <ArrowSwitchIcon size={16} />
+              {switchBurst ? (
+                <span
+                  key={`glow-${switchBurst}`}
+                  className="library-mode-switch-glow"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="library-mode-switch-glyph">
+                <ArrowSwitchIcon size={16} />
+              </span>
+              {switchBurst ? (
+                <>
+                  <span
+                    key={`left-${switchBurst}`}
+                    className="library-mode-switch-fly is-left"
+                    aria-hidden="true"
+                  >
+                    <ArrowSwitchIcon size={16} />
+                  </span>
+                  <span
+                    key={`right-${switchBurst}`}
+                    className="library-mode-switch-fly is-right"
+                    aria-hidden="true"
+                  >
+                    <ArrowSwitchIcon size={16} />
+                  </span>
+                </>
+              ) : null}
             </button>
           </div>
           <p>
