@@ -300,8 +300,9 @@ export function LibraryView({
       ],
       { duration, easing: "ease-in-out" },
     );
-    locateRingAnimationsRef.current = [sweep];
-    sweep.finished
+    const visibility = ring.animate([{ opacity: 1 }, { opacity: 1 }], { duration });
+    locateRingAnimationsRef.current = [sweep, visibility];
+    Promise.all([sweep.finished, visibility.finished])
       .catch(() => undefined)
       .finally(() => {
         if (locateRingAnimationsRef.current.includes(sweep)) {
