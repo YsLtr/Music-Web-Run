@@ -4,11 +4,11 @@ import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
 import {
+  ArrowSwitchIcon,
   ChevronRightIcon,
   DragHandleIcon,
   MusicNoteIcon,
   PlayIcon,
-  QueueIcon,
   SearchIcon,
 } from "./Icons";
 
@@ -360,20 +360,21 @@ export function LibraryView({
             <h1>{showingPlaylist ? "播放列表" : "音乐列表"}</h1>
             <button
               type="button"
-              className={`library-mode-toggle ${showingPlaylist ? "is-playlist" : ""}`}
+              className={`library-mode-switch ${showingPlaylist ? "is-playlist" : ""}`}
               onClick={toggleMode}
-              aria-pressed={showingPlaylist}
+              role="switch"
+              aria-checked={showingPlaylist}
+              aria-label="只显示播放列表歌曲"
               title={showingPlaylist ? "切换到音乐列表" : "只显示播放列表歌曲"}
             >
-              {showingPlaylist ? <MusicNoteIcon size={15} /> : <QueueIcon size={15} />}
-              <span>{showingPlaylist ? "音乐列表" : "播放列表"}</span>
+              <ArrowSwitchIcon size={16} />
             </button>
           </div>
           <p>
             {showingPlaylist ? (
               hasPlaylist ? (
                 <>
-                  共 {playlistCount} 首 · {formatBytes(playlistBytes)} · 拖动右侧手柄调整顺序
+                  共 {playlistCount} 首 · {formatBytes(playlistBytes)}
                 </>
               ) : (
                 "还没有加入播放列表的歌曲"
