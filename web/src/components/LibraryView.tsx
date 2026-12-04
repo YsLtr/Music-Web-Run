@@ -564,7 +564,9 @@ function TrackRow({
 
   return (
     <div
-      className={`track-shell ${queued ? "is-queued" : ""} ${reordering ? "is-reordering" : ""}`}
+      className={`track-shell ${queued ? "is-queued" : ""} ${reordering ? "is-reordering" : ""} ${
+        dragging || reordering ? "is-interacting" : ""
+      }`}
       style={
         reorderOffset
           ? ({ transform: `translateY(${reorderOffset}px)` } as CSSProperties)

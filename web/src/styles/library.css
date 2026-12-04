@@ -226,9 +226,6 @@
 
 .track-shell.is-reordering .track-row {
   border-color: rgb(var(--accent-rgb) / 0.32);
-  background:
-    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.13), transparent 72%),
-    rgb(14 18 20 / 0.96);
   box-shadow: 0 18px 42px rgb(0 0 0 / 0.46);
 }
 
@@ -325,12 +322,16 @@
   pointer-events: none;
 }
 
-.track-shell.is-queued + .track-shell.is-queued .track-row::before {
+.track-shell.is-queued:not(.is-interacting)
+  + .track-shell.is-queued:not(.is-interacting)
+  > .track-row::before {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.track-shell.is-queued:has(+ .track-shell.is-queued) .track-row::before {
+.track-shell.is-queued:not(.is-interacting):has(
+  + .track-shell.is-queued:not(.is-interacting)
+) > .track-row::before {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
