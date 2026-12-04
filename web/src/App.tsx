@@ -53,6 +53,7 @@ export function App() {
   const appName = library?.app ?? "音乐网页跑";
   const [playlist, setPlaylist] = useState<string[]>(loadPlaylist);
   const [analysisEnabled] = useState(loadAnalysisEnabled);
+  const [locateRequest, setLocateRequest] = useState(0);
   const playlistIndices = useMemo(() => {
     const indexById = new Map(tracks.map((track, index) => [track.id, index]));
     return playlist.flatMap((id) => {
@@ -86,6 +87,13 @@ export function App() {
     }
     setView((current) => (current === "library" ? "lyrics" : "library"));
   };
+
+  const locateCurrentTrack = useCallback(() => {
+    if (view !== "library") {
+      return;
+    }
+    setLocateRequest((current) => current + 1);
+  }, [view]);
 
   const addToPlaylist = useCallback((trackId: string) => {
     setPlaylist((current) => [...current.filter((id) => id !== trackId), trackId]);
@@ -181,6 +189,7 @@ export function App() {
         onRemoveFromPlaylist={removeFromPlaylist}
         onReorderPlaylist={reorderPlaylist}
         onReload={reload}
+        locateRequest={locateRequest}
       />
     ),
     [
@@ -196,6 +205,7 @@ export function App() {
       removeFromPlaylist,
       reorderPlaylist,
       reload,
+      locateRequest,
     ],
   );
 
@@ -228,6 +238,7 @@ export function App() {
           view={view}
           compact={portraitMobile}
           onToggleView={toggleView}
+          onLocateCurrent={locateCurrentTrack}
         />
       ) : null}
       <main className="main-stage">

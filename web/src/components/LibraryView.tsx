@@ -32,6 +32,7 @@ interface LibraryViewProps {
   onRemoveFromPlaylist: (trackId: string) => void;
   onReorderPlaylist: (playlist: string[]) => void;
   onReload: () => void;
+  locateRequest: number;
 }
 
 interface PlaylistEntry {
@@ -110,16 +111,21 @@ export function LibraryView({
   onRemoveFromPlaylist,
   onReorderPlaylist,
   onReload,
+  locateRequest,
 }: LibraryViewProps) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<LibraryMode>("library");
   const [reorder, setReorder] = useState<ReorderState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
   const reorderRef = useRef<ReorderSession | null>(null);
   const cleanupRef = useRef<() => void>(() => undefined);
   const pendingFlipRef = useRef<Map<string, number> | null>(null);
   const flipAnimationsRef = useRef(new Map<HTMLElement, Animation>());
+  const locateHandledRef = useRef(locateRequest);
+  const pendingLocateIdRef = useRef<string | null>(null);
+  const locateScrollFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -241,6 +247,116 @@ export function LibraryView({
       };
     });
   }, [filteredLibrary, filteredPlaylist, mode, playlistById]);
+
+  const stopLocateScroll = () => {
+    if (locateScrollFrameRef.current !== null) {
+      window.cancelAnimationFrame(locateScrollFrameRef.current);
+      locateScrollFrameRef.current = null;
+    }
+  };
+
+  const findRowShell = (trackId: string): HTMLElement | null => {
+    const list = listRef.current;
+    if (!list) {
+      return null;
+    }
+    return (
+      Array.from(list.children).find(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement &&
+          child.classList.contains("track-shell") &&
+          child.dataset.trackId === trackId,
+      ) ?? null
+    );
+  };
+
+  const scrollRowToSectionCenter = (shell: HTMLElement) => {
+    const scroll = scrollRef.current;
+    const section = sectionRef.current;
+    if (!scroll || !section) {
+      return;
+    }
+    stopLocateScroll();
+    const sectionBounds = section.getBoundingClientRect();
+    const rowBounds = shell.getBoundingClientRect();
+    const sectionCenter = sectionBounds.top + sectionBounds.height / 2;
+    const target = scroll.scrollTop + rowBounds.top + rowBounds.height / 2 - sectionCenter;
+    const maxScroll = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    const destination = Math.max(0, Math.min(maxScroll, target));
+    const start = scroll.scrollTop;
+    const distance = destination - start;
+    if (
+      Math.abs(distance) < 1 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      scroll.scrollTop = destination;
+      return;
+    }
+    const duration = Math.min(760, 360 + Math.abs(distance) * 0.32);
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration);
+      const eased =
+        progress < 0.5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+      scroll.scrollTop = start + distance * eased;
+      if (progress < 1) {
+        locateScrollFrameRef.current = window.requestAnimationFrame(step);
+        return;
+      }
+      locateScrollFrameRef.current = null;
+      scroll.scrollTop = destination;
+    };
+    locateScrollFrameRef.current = window.requestAnimationFrame(step);
+  };
+
+  useEffect(() => {
+    return stopLocateScroll;
+  }, []);
+
+  useEffect(() => {
+    if (locateRequest === locateHandledRef.current) {
+      return;
+    }
+    locateHandledRef.current = locateRequest;
+    const track = tracks[currentIndex];
+    if (!track) {
+      return;
+    }
+    const presentInMode =
+      mode === "playlist"
+        ? playlist.includes(track.id)
+        : tracks.some((candidate) => candidate.id === track.id);
+    if (!presentInMode) {
+      return;
+    }
+    const needle = query.trim().toLocaleLowerCase();
+    if (needle && !trackMatches(track, needle)) {
+      pendingLocateIdRef.current = track.id;
+      setQuery("");
+      return;
+    }
+    const shell = findRowShell(track.id);
+    if (!shell) {
+      pendingLocateIdRef.current = track.id;
+      return;
+    }
+    scrollRowToSectionCenter(shell);
+  }, [currentIndex, locateRequest, mode, playlist, query, tracks]);
+
+  useLayoutEffect(() => {
+    const trackId = pendingLocateIdRef.current;
+    if (!trackId) {
+      return;
+    }
+    const shell = findRowShell(trackId);
+    if (!shell) {
+      return;
+    }
+    pendingLocateIdRef.current = null;
+    scrollRowToSectionCenter(shell);
+  }, [rows]);
 
   const playlistCount = playlistEntries.length;
   const playlistBytes = useMemo(
@@ -455,6 +571,7 @@ export function LibraryView({
       className={`view-stage library-view ${reorder ? "is-reordering" : ""}`}
       aria-busy={loading}
       aria-label={showingPlaylist ? "播放列表" : "音乐列表"}
+      ref={sectionRef}
     >
       <div className="view-meta library-heading">
         <div className="library-title">

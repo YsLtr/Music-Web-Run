@@ -8,10 +8,34 @@ interface VinylPlayerProps {
   view: ViewMode;
   compact: boolean;
   onToggleView: () => void;
+  onLocateCurrent: () => void;
 }
 
-export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: VinylPlayerProps) {
+const LONG_PRESS_MS = 480;
+const LONG_PRESS_TOLERANCE = 10;
+
+export function VinylPlayer({
+  track,
+  isPlaying,
+  view,
+  compact,
+  onToggleView,
+  onLocateCurrent,
+}: VinylPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressPointRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressPointRef.current = null;
+  };
+
+  useEffect(() => clearLongPress, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -74,6 +98,45 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
     };
   }, [compact]);
 
+  const handlePointerDown = (event: PointerEvent) => {
+    if (view !== "library" || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
+    clearLongPress();
+    longPressFiredRef.current = false;
+    longPressPointRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (!longPressPointRef.current) {
+        return;
+      }
+      longPressFiredRef.current = true;
+      onLocateCurrent();
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (event: PointerEvent) => {
+    const point = longPressPointRef.current;
+    if (!point || point.pointerId !== event.pointerId) {
+      return;
+    }
+    if (Math.hypot(event.clientX - point.x, event.clientY - point.y) > LONG_PRESS_TOLERANCE) {
+      clearLongPress();
+    }
+  };
+
+  const handlePointerEnd = (event: PointerEvent) => {
+    const point = longPressPointRef.current;
+    if (point && point.pointerId !== event.pointerId) {
+      return;
+    }
+    clearLongPress();
+  };
+
   if (!track) {
     return null;
   }
@@ -83,7 +146,25 @@ export function VinylPlayer({ track, isPlaying, view, compact, onToggleView }: V
       <button
         type="button"
         className={`vinyl-button ${isPlaying ? "is-playing" : ""} ${view === "lyrics" ? "is-lyrics" : ""}`}
-        onClick={onToggleView}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onPointerLeave={clearLongPress}
+        onContextMenu={(event) => {
+          if (longPressPointRef.current || longPressFiredRef.current) {
+            event.preventDefault();
+          }
+        }}
+        onClick={(event) => {
+          if (longPressFiredRef.current) {
+            longPressFiredRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          onToggleView();
+        }}
         aria-label={view === "lyrics" ? "关闭歌词，返回唱片库" : "打开歌词视图"}
         title={view === "lyrics" ? "返回唱片库" : "查看歌词"}
       >
