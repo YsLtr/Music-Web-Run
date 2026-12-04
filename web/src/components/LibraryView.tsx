@@ -1,5 +1,5 @@
 import type { CSSProperties } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
@@ -49,9 +49,9 @@ interface DisplayRow {
 }
 
 interface ReorderState {
-  trackId: string;
   fromDisplay: number;
   targetDisplay: number;
+  startTop: number;
   deltaY: number;
   rowHeight: number;
 }
@@ -67,9 +67,15 @@ interface ReorderSession {
   fromDisplay: number;
   fromPlaylistIndex: number;
   targetDisplay: number;
+  startTop: number;
   rowHeight: number;
   scrollEl: HTMLElement;
   items: ReorderItem[];
+}
+
+interface PreviewItem {
+  kind: "row" | "placeholder";
+  rowIndex: number;
 }
 
 function trackMatches(track: Track, needle: string): boolean {
@@ -81,6 +87,13 @@ function trackMatches(track: Track, needle: string): boolean {
     .join(" ")
     .toLocaleLowerCase();
   return haystack.includes(needle);
+}
+
+function directRowShells(list: HTMLElement): HTMLElement[] {
+  return Array.from(list.children).filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement && child.classList.contains("track-shell"),
+  );
 }
 
 export function LibraryView({
@@ -105,10 +118,71 @@ export function LibraryView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const reorderRef = useRef<ReorderSession | null>(null);
   const cleanupRef = useRef<() => void>(() => undefined);
+  const pendingFlipRef = useRef<Map<string, number> | null>(null);
+  const flipAnimationsRef = useRef(new Map<HTMLElement, Animation>());
 
   useEffect(() => {
-    return () => cleanupRef.current();
+    return () => {
+      cleanupRef.current();
+      flipAnimationsRef.current.forEach((animation) => animation.cancel());
+      flipAnimationsRef.current.clear();
+    };
   }, []);
+
+  const cancelFlipAnimations = () => {
+    flipAnimationsRef.current.forEach((animation) => animation.cancel());
+    flipAnimationsRef.current.clear();
+  };
+
+  const captureRowTops = (): Map<string, number> | null => {
+    const list = listRef.current;
+    if (!list) {
+      return null;
+    }
+    const tops = new Map<string, number>();
+    for (const shell of directRowShells(list)) {
+      const id = shell.dataset.trackId;
+      if (id) {
+        tops.set(id, shell.getBoundingClientRect().top);
+      }
+    }
+    return tops;
+  };
+
+  useLayoutEffect(() => {
+    const previous = pendingFlipRef.current;
+    if (!previous) {
+      return;
+    }
+    pendingFlipRef.current = null;
+    const list = listRef.current;
+    if (!list || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+    for (const shell of directRowShells(list)) {
+      const id = shell.dataset.trackId;
+      const oldTop = id ? previous.get(id) : undefined;
+      if (oldTop === undefined) {
+        continue;
+      }
+      const delta = oldTop - shell.getBoundingClientRect().top;
+      if (Math.abs(delta) < 1) {
+        continue;
+      }
+      const animation = shell.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+        { duration: 160, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+      flipAnimationsRef.current.set(shell, animation);
+      animation.finished
+        .catch(() => undefined)
+        .finally(() => {
+          if (flipAnimationsRef.current.get(shell) === animation) {
+            flipAnimationsRef.current.delete(shell);
+          }
+        });
+    }
+  }, [reorder?.targetDisplay]);
 
   const indexById = useMemo(() => {
     return new Map(tracks.map((track, index) => [track.id, index]));
@@ -181,6 +255,8 @@ export function LibraryView({
   const toggleMode = () => {
     cleanupRef.current();
     reorderRef.current = null;
+    pendingFlipRef.current = null;
+    cancelFlipAnimations();
     setReorder(null);
     setMode((current) => (current === "library" ? "playlist" : "library"));
   };
@@ -200,8 +276,11 @@ export function LibraryView({
     onReorderPlaylist(next);
   };
 
-  const startReorder = (event: PointerEvent, trackId: string, fromDisplay: number) => {
+  const startReorder = (event: PointerEvent, fromDisplay: number) => {
     if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+    if (reorderRef.current) {
       return;
     }
     const list = listRef.current;
@@ -210,11 +289,13 @@ export function LibraryView({
     if (!list || !scrollEl || !row) {
       return;
     }
-    const shells = Array.from(list.querySelectorAll<HTMLElement>(".track-shell"));
+    const shells = directRowShells(list);
     const draggedShell = shells[fromDisplay];
     if (!draggedShell) {
       return;
     }
+    const listRect = list.getBoundingClientRect();
+    const draggedRect = draggedShell.getBoundingClientRect();
     const scrollRect = scrollEl.getBoundingClientRect();
     const items: ReorderItem[] = shells.map((shell, index) => {
       const rect = shell.getBoundingClientRect();
@@ -225,6 +306,9 @@ export function LibraryView({
     });
 
     event.preventDefault();
+    try {
+      list.setPointerCapture(event.pointerId);
+    } catch {}
 
     const session: ReorderSession = {
       pointerId: event.pointerId,
@@ -232,15 +316,16 @@ export function LibraryView({
       fromDisplay,
       fromPlaylistIndex: row.playlistIndex,
       targetDisplay: fromDisplay,
-      rowHeight: draggedShell.getBoundingClientRect().height || 74,
+      startTop: draggedRect.top - (listRect.top + list.clientTop),
+      rowHeight: draggedRect.height || 74,
       scrollEl,
       items,
     };
     reorderRef.current = session;
     setReorder({
-      trackId,
       fromDisplay,
       targetDisplay: fromDisplay,
+      startTop: session.startTop,
       deltaY: 0,
       rowHeight: session.rowHeight,
     });
@@ -259,11 +344,15 @@ export function LibraryView({
         targetDisplay = others.length;
       }
       targetDisplay = Math.min(Math.max(targetDisplay, 0), items.length - 1);
+      if (targetDisplay !== session.targetDisplay) {
+        pendingFlipRef.current = captureRowTops();
+        cancelFlipAnimations();
+      }
       session.targetDisplay = targetDisplay;
       setReorder({
-        trackId,
         fromDisplay,
         targetDisplay,
+        startTop: session.startTop,
         deltaY: moveEvent.clientY - session.startY,
         rowHeight: session.rowHeight,
       });
@@ -274,6 +363,8 @@ export function LibraryView({
         return;
       }
       cleanup();
+      pendingFlipRef.current = captureRowTops();
+      cancelFlipAnimations();
       setReorder(null);
       const targetItem = session.items[session.targetDisplay];
       if (
@@ -300,6 +391,8 @@ export function LibraryView({
         return;
       }
       cleanup();
+      pendingFlipRef.current = captureRowTops();
+      cancelFlipAnimations();
       setReorder(null);
     };
 
@@ -307,6 +400,11 @@ export function LibraryView({
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
+      if (list.hasPointerCapture(session.pointerId)) {
+        try {
+          list.releasePointerCapture(session.pointerId);
+        } catch {}
+      }
       if (reorderRef.current === session) {
         reorderRef.current = null;
       }
@@ -322,33 +420,9 @@ export function LibraryView({
     window.addEventListener("pointercancel", cancel);
   };
 
-  const reorderOffset = (displayIndex: number): number => {
+  const previewItems = useMemo<PreviewItem[]>(() => {
     if (!reorder) {
-      return 0;
-    }
-    if (displayIndex === reorder.fromDisplay) {
-      return reorder.deltaY;
-    }
-    if (
-      reorder.targetDisplay > reorder.fromDisplay &&
-      displayIndex > reorder.fromDisplay &&
-      displayIndex <= reorder.targetDisplay
-    ) {
-      return -reorder.rowHeight;
-    }
-    if (
-      reorder.targetDisplay < reorder.fromDisplay &&
-      displayIndex >= reorder.targetDisplay &&
-      displayIndex < reorder.fromDisplay
-    ) {
-      return reorder.rowHeight;
-    }
-    return 0;
-  };
-
-  const connections = useMemo<Array<{ up: boolean; down: boolean }>>(() => {
-    if (!reorder) {
-      return [];
+      return rows.map((_, rowIndex): PreviewItem => ({ kind: "row", rowIndex }));
     }
     const slots: Array<number | null> = Array.from({ length: rows.length }, () => null);
     for (let index = 0; index < rows.length; index += 1) {
@@ -367,20 +441,14 @@ export function LibraryView({
       }
       slots[slot] = index;
     }
-    const result = rows.map(() => ({ up: false, down: false }));
-    slots.forEach((rowIndex, slot) => {
-      if (rowIndex === null) {
-        return;
-      }
-      const previous = slot > 0 ? slots[slot - 1] : null;
-      const next = slot < slots.length - 1 ? slots[slot + 1] : null;
-      result[rowIndex] = {
-        up: previous !== null,
-        down: next !== null,
-      };
-    });
-    return result;
+    return slots.map((rowIndex): PreviewItem =>
+      rowIndex === null
+        ? { kind: "placeholder", rowIndex: -1 }
+        : { kind: "row", rowIndex },
+    );
   }, [reorder, rows]);
+
+  const draggedRow = reorder ? rows[reorder.fromDisplay] : null;
 
   return (
     <section
@@ -490,27 +558,68 @@ export function LibraryView({
             </div>
           ) : (
             <div className="track-list" aria-label={`${rows.length} 首歌曲`} ref={listRef}>
-              {rows.map((row, displayIndex) => (
-                <TrackRow
-                  key={row.track.id}
-                  track={row.track}
-                  index={row.index}
-                  resultIndex={displayIndex}
-                  active={row.index === currentIndex}
-                  playing={isPlaying}
-                  playlistPosition={row.playlistPosition}
-                  playlistMode={showingPlaylist}
-                  reorderOffset={reorderOffset(displayIndex)}
-                  reordering={reorder?.trackId === row.track.id}
-                  connectUp={connections[displayIndex]?.up ?? false}
-                  connectDown={connections[displayIndex]?.down ?? false}
-                  onSelect={onSelect}
-                  onAddToPlaylist={onAddToPlaylist}
-                  onRemoveFromPlaylist={onRemoveFromPlaylist}
-                  onReorderStart={startReorder}
-                  onReorderByKey={movePlaylistItem}
-                />
-              ))}
+              {previewItems.map((item) => {
+                if (item.kind === "placeholder") {
+                  return (
+                    <div
+                      key="placeholder"
+                      className="track-placeholder"
+                      style={{ height: reorder ? `${reorder.rowHeight}px` : undefined }}
+                      aria-hidden="true"
+                    />
+                  );
+                }
+                const row = rows[item.rowIndex];
+                if (!row) {
+                  return null;
+                }
+                return (
+                  <TrackRow
+                    key={row.track.id}
+                    track={row.track}
+                    index={row.index}
+                    resultIndex={item.rowIndex}
+                    active={row.index === currentIndex}
+                    playing={isPlaying}
+                    playlistPosition={row.playlistPosition}
+                    playlistMode={showingPlaylist}
+                    reordering={false}
+                    onSelect={onSelect}
+                    onAddToPlaylist={onAddToPlaylist}
+                    onRemoveFromPlaylist={onRemoveFromPlaylist}
+                    onReorderStart={startReorder}
+                    onReorderByKey={movePlaylistItem}
+                  />
+                );
+              })}
+              {reorder && draggedRow ? (
+                <div
+                  className="track-floating"
+                  style={{
+                    top: `${reorder.startTop}px`,
+                    height: `${reorder.rowHeight}px`,
+                    transform: `translateY(${reorder.deltaY}px)`,
+                  }}
+                  aria-hidden="true"
+                  inert={true}
+                >
+                  <TrackRow
+                    track={draggedRow.track}
+                    index={draggedRow.index}
+                    resultIndex={reorder.fromDisplay}
+                    active={draggedRow.index === currentIndex}
+                    playing={isPlaying}
+                    playlistPosition={draggedRow.playlistPosition}
+                    playlistMode={showingPlaylist}
+                    reordering={true}
+                    onSelect={onSelect}
+                    onAddToPlaylist={onAddToPlaylist}
+                    onRemoveFromPlaylist={onRemoveFromPlaylist}
+                    onReorderStart={startReorder}
+                    onReorderByKey={movePlaylistItem}
+                  />
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -527,14 +636,11 @@ interface TrackRowProps {
   playing: boolean;
   playlistPosition: number;
   playlistMode: boolean;
-  reorderOffset: number;
   reordering: boolean;
-  connectUp: boolean;
-  connectDown: boolean;
   onSelect: (index: number) => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
-  onReorderStart: (event: PointerEvent, trackId: string, displayIndex: number) => void;
+  onReorderStart: (event: PointerEvent, displayIndex: number) => void;
   onReorderByKey: (trackId: string, direction: number) => void;
 }
 
@@ -546,10 +652,7 @@ function TrackRow({
   playing,
   playlistPosition,
   playlistMode,
-  reorderOffset,
   reordering,
-  connectUp,
-  connectDown,
   onSelect,
   onAddToPlaylist,
   onRemoveFromPlaylist,
@@ -608,12 +711,8 @@ function TrackRow({
     <div
       className={`track-shell ${queued ? "is-queued" : ""} ${reordering ? "is-reordering" : ""} ${
         dragging || reordering ? "is-interacting" : ""
-      } ${connectUp ? "is-connected-up" : ""} ${connectDown ? "is-connected-down" : ""}`}
-      style={
-        reorderOffset
-          ? ({ transform: `translateY(${reorderOffset}px)` } as CSSProperties)
-          : undefined
-      }
+      }`}
+      data-track-id={track.id}
     >
       <button
         type="button"
@@ -720,7 +819,7 @@ function TrackRow({
         <button
           type="button"
           className="playlist-drag"
-          onPointerDown={(event) => onReorderStart(event, track.id, resultIndex)}
+          onPointerDown={(event) => onReorderStart(event, resultIndex)}
           onKeyDown={(event) => {
             if (event.key === "ArrowUp") {
               event.preventDefault();

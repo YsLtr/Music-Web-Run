@@ -202,6 +202,7 @@
 }
 
 .track-list {
+  position: relative;
   flex: 0 0 auto;
   width: min(100%, 1180px);
   margin: 0 auto;
@@ -220,10 +221,6 @@
   z-index: 6;
 }
 
-.library-view.is-reordering .track-shell:not(.is-reordering) {
-  transition: transform 200ms var(--ease-out);
-}
-
 .track-shell.is-reordering .track-row {
   border-color: rgb(var(--accent-rgb) / 0.32);
   box-shadow: 0 18px 42px rgb(0 0 0 / 0.46);
@@ -231,6 +228,10 @@
 
 .library-view.is-reordering {
   cursor: grabbing;
+}
+
+.library-view.is-reordering .track-list > .track-shell {
+  pointer-events: none;
 }
 
 .track-row,
@@ -322,32 +323,36 @@
   pointer-events: none;
 }
 
-.library-view:not(.is-reordering) .track-shell.is-queued:not(.is-interacting)
+.track-shell.is-queued:not(.is-interacting)
   + .track-shell.is-queued:not(.is-interacting)
   > .track-row::before {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.library-view:not(.is-reordering) .track-shell.is-queued:not(.is-interacting):has(
+.track-shell.is-queued:not(.is-interacting):has(
   + .track-shell.is-queued:not(.is-interacting)
 ) > .track-row::before {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-.library-view.is-reordering .track-list > .track-shell.is-queued > .track-row::before {
-  border-radius: 12px;
+.track-placeholder {
+  width: 100%;
+  pointer-events: none;
 }
 
-.library-view.is-reordering .track-list > .track-shell.is-connected-up > .track-row::before {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+.track-floating {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 20;
+  pointer-events: none;
+  will-change: transform;
 }
 
-.library-view.is-reordering .track-list > .track-shell.is-connected-down > .track-row::before {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+.track-floating > .track-shell {
+  width: 100%;
 }
 
 @media (hover: hover) and (pointer: fine) {
