@@ -64,25 +64,10 @@
   animation: library-switch-tint 760ms var(--ease-out) both;
 }
 
-.library-mode-switch-half {
+.library-mode-switch-arrow {
   position: absolute;
   inset: 0;
   z-index: 2;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-
-.library-mode-switch-half.is-left {
-  clip-path: inset(0 calc(50% - 0.5px) 0 0);
-}
-
-.library-mode-switch-half.is-right {
-  clip-path: inset(0 0 0 calc(50% - 0.5px));
-}
-
-.library-mode-switch-arrow {
-  grid-area: 1 / 1;
   display: grid;
   place-items: center;
   color: inherit;
@@ -93,27 +78,29 @@
   will-change: transform;
 }
 
-.library-mode-switch-arrow.is-out {
+.library-mode-switch-arrow.is-up-out,
+.library-mode-switch-arrow.is-down-out {
   z-index: 2;
 }
 
-.library-mode-switch-arrow.is-in {
+.library-mode-switch-arrow.is-up-in,
+.library-mode-switch-arrow.is-down-in {
   z-index: 1;
 }
 
-.library-mode-switch-half.is-left .library-mode-switch-arrow.is-out {
+.library-mode-switch-arrow.is-up-out {
   animation-name: library-switch-cycle-out-up;
 }
 
-.library-mode-switch-half.is-left .library-mode-switch-arrow.is-in {
+.library-mode-switch-arrow.is-up-in {
   animation-name: library-switch-cycle-in-up;
 }
 
-.library-mode-switch-half.is-right .library-mode-switch-arrow.is-out {
+.library-mode-switch-arrow.is-down-out {
   animation-name: library-switch-cycle-out-down;
 }
 
-.library-mode-switch-half.is-right .library-mode-switch-arrow.is-in {
+.library-mode-switch-arrow.is-down-in {
   animation-name: library-switch-cycle-in-down;
 }
 
@@ -173,7 +160,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .library-mode-switch-half {
+  .library-mode-switch-arrow {
     display: none;
   }
 

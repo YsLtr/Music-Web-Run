@@ -4,7 +4,9 @@ import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
 import {
+  ArrowSwitchDownIcon,
   ArrowSwitchIcon,
+  ArrowSwitchUpIcon,
   ChevronRightIcon,
   DragHandleIcon,
   MusicNoteIcon,
@@ -652,28 +654,32 @@ export function LibraryView({
                 {switchBurst ? (
                   <>
                     <span
-                      key={`left-half-${switchBurst}`}
-                      className="library-mode-switch-half is-left"
+                      key={`up-out-${switchBurst}`}
+                      className="library-mode-switch-arrow is-up-out"
                       aria-hidden="true"
                     >
-                      <span className="library-mode-switch-arrow is-out">
-                        <ArrowSwitchIcon size={16} />
-                      </span>
-                      <span className="library-mode-switch-arrow is-in">
-                        <ArrowSwitchIcon size={16} />
-                      </span>
+                      <ArrowSwitchUpIcon size={16} />
                     </span>
                     <span
-                      key={`right-half-${switchBurst}`}
-                      className="library-mode-switch-half is-right"
+                      key={`up-in-${switchBurst}`}
+                      className="library-mode-switch-arrow is-up-in"
                       aria-hidden="true"
                     >
-                      <span className="library-mode-switch-arrow is-out">
-                        <ArrowSwitchIcon size={16} />
-                      </span>
-                      <span className="library-mode-switch-arrow is-in">
-                        <ArrowSwitchIcon size={16} />
-                      </span>
+                      <ArrowSwitchUpIcon size={16} />
+                    </span>
+                    <span
+                      key={`down-out-${switchBurst}`}
+                      className="library-mode-switch-arrow is-down-out"
+                      aria-hidden="true"
+                    >
+                      <ArrowSwitchDownIcon size={16} />
+                    </span>
+                    <span
+                      key={`down-in-${switchBurst}`}
+                      className="library-mode-switch-arrow is-down-in"
+                      aria-hidden="true"
+                    >
+                      <ArrowSwitchDownIcon size={16} />
                     </span>
                   </>
                 ) : null}
