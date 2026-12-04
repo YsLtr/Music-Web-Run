@@ -2,7 +2,7 @@ SHELL := /bin/bash
 
 GO ?= $(if $(wildcard .tools/go/bin/go),$(CURDIR)/.tools/go/bin/go,go)
 NPM ?= npm
-VERSION ?= 0.2.4
+VERSION ?= 0.3.0
 GO_VERSION ?= 1.27.4
 BINARY := bin/mwr
 GO_LDFLAGS := -s -w -X main.version=$(VERSION)
