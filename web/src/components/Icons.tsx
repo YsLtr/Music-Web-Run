@@ -78,3 +78,32 @@ export function MusicNoteIcon({ size = 20, className }: IconProps) {
     </svg>
   );
 }
+
+export function QueueIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="4.7" cy="6.6" r="1.35" fill="currentColor" />
+      <circle cx="4.7" cy="12" r="1.35" fill="currentColor" />
+      <circle cx="4.7" cy="17.4" r="1.35" fill="currentColor" />
+      <path
+        d="M9.2 6.6h10.4M9.2 12h10.4M9.2 17.4h10.4"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function DragHandleIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9.2" cy="6.4" r="1.45" fill="currentColor" />
+      <circle cx="14.8" cy="6.4" r="1.45" fill="currentColor" />
+      <circle cx="9.2" cy="12" r="1.45" fill="currentColor" />
+      <circle cx="14.8" cy="12" r="1.45" fill="currentColor" />
+      <circle cx="9.2" cy="17.6" r="1.45" fill="currentColor" />
+      <circle cx="14.8" cy="17.6" r="1.45" fill="currentColor" />
+    </svg>
+  );
+}

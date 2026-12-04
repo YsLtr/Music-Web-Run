@@ -95,6 +95,10 @@ export function App() {
     setPlaylist((current) => current.filter((id) => id !== trackId));
   }, []);
 
+  const reorderPlaylist = useCallback((next: string[]) => {
+    setPlaylist(next);
+  }, []);
+
   const playPlaylist = useCallback(() => {
     if (playlistIndices.length === 0) {
       return;
@@ -175,6 +179,7 @@ export function App() {
         onPlayPlaylist={playPlaylist}
         onAddToPlaylist={addToPlaylist}
         onRemoveFromPlaylist={removeFromPlaylist}
+        onReorderPlaylist={reorderPlaylist}
         onReload={reload}
       />
     ),
@@ -189,6 +194,7 @@ export function App() {
       playPlaylist,
       addToPlaylist,
       removeFromPlaylist,
+      reorderPlaylist,
       reload,
     ],
   );

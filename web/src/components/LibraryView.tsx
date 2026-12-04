@@ -1,13 +1,22 @@
 import type { CSSProperties } from "preact";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { formatBytes } from "../lib/format";
 import type { Track } from "../types";
 import { CoverArt } from "./CoverArt";
-import { ChevronRightIcon, MusicNoteIcon, PlayIcon, SearchIcon } from "./Icons";
+import {
+  ChevronRightIcon,
+  DragHandleIcon,
+  MusicNoteIcon,
+  PlayIcon,
+  QueueIcon,
+  SearchIcon,
+} from "./Icons";
 
 const SWIPE_COMMIT = 54;
 const SWIPE_LIMIT = 108;
 const SWIPE_RESIST = 34;
+
+type LibraryMode = "library" | "playlist";
 
 interface LibraryViewProps {
   tracks: Track[];
@@ -21,8 +30,59 @@ interface LibraryViewProps {
   onPlayPlaylist: () => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
+  onReorderPlaylist: (playlist: string[]) => void;
   onReload: () => void;
 }
+
+interface PlaylistEntry {
+  track: Track;
+  index: number;
+  playlistIndex: number;
+  position: number;
+}
+
+interface DisplayRow {
+  track: Track;
+  index: number;
+  playlistIndex: number;
+  playlistPosition: number;
+}
+
+interface ReorderState {
+  trackId: string;
+  fromDisplay: number;
+  targetDisplay: number;
+  deltaY: number;
+  rowHeight: number;
+}
+
+interface ReorderItem {
+  playlistIndex: number;
+  center: number;
+}
+
+interface ReorderSession {
+  pointerId: number;
+  startY: number;
+  fromDisplay: number;
+  fromPlaylistIndex: number;
+  targetDisplay: number;
+  rowHeight: number;
+  scrollEl: HTMLElement;
+  items: ReorderItem[];
+}
+
+function trackMatches(track: Track, needle: string): boolean {
+  if (!needle) {
+    return true;
+  }
+  const haystack = [track.title, track.artist, track.album, track.format]
+    .filter(Boolean)
+    .join(" ")
+    .toLocaleLowerCase();
+  return haystack.includes(needle);
+}
+
 export function LibraryView({
   tracks,
   totalBytes,
@@ -35,38 +95,290 @@ export function LibraryView({
   onPlayPlaylist,
   onAddToPlaylist,
   onRemoveFromPlaylist,
+  onReorderPlaylist,
   onReload,
 }: LibraryViewProps) {
   const [query, setQuery] = useState("");
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    const indexed = tracks.map((track, index) => ({ track, index }));
-    if (!needle) {
-      return indexed;
-    }
-    return indexed.filter(({ track }) => {
-      const haystack = [track.title, track.artist, track.album, track.format].filter(Boolean).join(" ").toLocaleLowerCase();
-      return haystack.includes(needle);
+  const [mode, setMode] = useState<LibraryMode>("library");
+  const [reorder, setReorder] = useState<ReorderState | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const reorderRef = useRef<ReorderSession | null>(null);
+  const cleanupRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    return () => cleanupRef.current();
+  }, []);
+
+  const indexById = useMemo(() => {
+    return new Map(tracks.map((track, index) => [track.id, index]));
+  }, [tracks]);
+
+  const playlistEntries = useMemo(() => {
+    const entries: PlaylistEntry[] = [];
+    playlist.forEach((id, playlistIndex) => {
+      const index = indexById.get(id);
+      const track = index === undefined ? undefined : tracks[index];
+      if (index === undefined || !track) {
+        return;
+      }
+      entries.push({
+        track,
+        index,
+        playlistIndex,
+        position: entries.length + 1,
+      });
     });
+    return entries;
+  }, [indexById, playlist, tracks]);
+
+  const playlistById = useMemo(() => {
+    return new Map(playlistEntries.map((entry) => [entry.track.id, entry]));
+  }, [playlistEntries]);
+
+  const filteredLibrary = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return tracks
+      .map((track, index) => ({ track, index }))
+      .filter(({ track }) => trackMatches(track, needle));
   }, [query, tracks]);
 
-  const playlistPositions = useMemo(() => {
-    const positions = new Map<string, number>();
-    playlist.forEach((trackId, index) => positions.set(trackId, index + 1));
-    return positions;
-  }, [playlist]);
+  const filteredPlaylist = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase();
+    return playlistEntries.filter(({ track }) => trackMatches(track, needle));
+  }, [playlistEntries, query]);
 
+  const rows = useMemo<DisplayRow[]>(() => {
+    if (mode === "playlist") {
+      return filteredPlaylist.map((entry) => ({
+        track: entry.track,
+        index: entry.index,
+        playlistIndex: entry.playlistIndex,
+        playlistPosition: entry.position,
+      }));
+    }
+    return filteredLibrary.map(({ track, index }) => {
+      const entry = playlistById.get(track.id);
+      return {
+        track,
+        index,
+        playlistIndex: entry?.playlistIndex ?? -1,
+        playlistPosition: entry?.position ?? 0,
+      };
+    });
+  }, [filteredLibrary, filteredPlaylist, mode, playlistById]);
+
+  const playlistCount = playlistEntries.length;
+  const playlistBytes = useMemo(
+    () => playlistEntries.reduce((sum, entry) => sum + entry.track.bytes, 0),
+    [playlistEntries],
+  );
+  const showingPlaylist = mode === "playlist";
   const hasTracks = tracks.length > 0;
-  const hasResults = filtered.length > 0;
-  const hasPlaylist = playlist.length > 0;
+  const hasResults = rows.length > 0;
+  const hasPlaylist = playlistCount > 0;
+
+  const toggleMode = () => {
+    cleanupRef.current();
+    reorderRef.current = null;
+    setReorder(null);
+    setMode((current) => (current === "library" ? "playlist" : "library"));
+  };
+
+  const movePlaylistItem = (trackId: string, direction: number) => {
+    const current = playlist.indexOf(trackId);
+    const target = current + direction;
+    if (current < 0 || target < 0 || target >= playlist.length) {
+      return;
+    }
+    const next = playlist.slice();
+    const [moved] = next.splice(current, 1);
+    if (!moved) {
+      return;
+    }
+    next.splice(target, 0, moved);
+    onReorderPlaylist(next);
+  };
+
+  const startReorder = (event: PointerEvent, trackId: string, fromDisplay: number) => {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+    const list = listRef.current;
+    const scrollEl = scrollRef.current;
+    const row = rows[fromDisplay];
+    if (!list || !scrollEl || !row) {
+      return;
+    }
+    const shells = Array.from(list.querySelectorAll<HTMLElement>(".track-shell"));
+    const draggedShell = shells[fromDisplay];
+    if (!draggedShell) {
+      return;
+    }
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const items: ReorderItem[] = shells.map((shell, index) => {
+      const rect = shell.getBoundingClientRect();
+      return {
+        playlistIndex: rows[index]?.playlistIndex ?? -1,
+        center: rect.top - scrollRect.top + scrollEl.scrollTop + rect.height / 2,
+      };
+    });
+
+    event.preventDefault();
+
+    const session: ReorderSession = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      fromDisplay,
+      fromPlaylistIndex: row.playlistIndex,
+      targetDisplay: fromDisplay,
+      rowHeight: draggedShell.getBoundingClientRect().height || 74,
+      scrollEl,
+      items,
+    };
+    reorderRef.current = session;
+    setReorder({
+      trackId,
+      fromDisplay,
+      targetDisplay: fromDisplay,
+      deltaY: 0,
+      rowHeight: session.rowHeight,
+    });
+
+    let cleanup = () => undefined;
+
+    const move = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      const currentScrollRect = scrollEl.getBoundingClientRect();
+      const pointerY = moveEvent.clientY - currentScrollRect.top + scrollEl.scrollTop;
+      const others = items.filter((_, index) => index !== fromDisplay);
+      let targetDisplay = others.findIndex((item) => pointerY < item.center);
+      if (targetDisplay < 0) {
+        targetDisplay = others.length;
+      }
+      targetDisplay = Math.min(Math.max(targetDisplay, 0), items.length - 1);
+      session.targetDisplay = targetDisplay;
+      setReorder({
+        trackId,
+        fromDisplay,
+        targetDisplay,
+        deltaY: moveEvent.clientY - session.startY,
+        rowHeight: session.rowHeight,
+      });
+    };
+
+    const finish = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      cleanup();
+      setReorder(null);
+      const targetItem = session.items[session.targetDisplay];
+      if (
+        session.targetDisplay === session.fromDisplay ||
+        !targetItem ||
+        session.fromPlaylistIndex < 0 ||
+        targetItem.playlistIndex < 0
+      ) {
+        return;
+      }
+      const next = playlist.slice();
+      const [moved] = next.splice(session.fromPlaylistIndex, 1);
+      if (!moved) {
+        return;
+      }
+      next.splice(targetItem.playlistIndex, 0, moved);
+      if (next.some((id, index) => id !== playlist[index])) {
+        onReorderPlaylist(next);
+      }
+    };
+
+    const cancel = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== session.pointerId) {
+        return;
+      }
+      cleanup();
+      setReorder(null);
+    };
+
+    cleanup = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+      if (reorderRef.current === session) {
+        reorderRef.current = null;
+      }
+      if (cleanupRef.current === cleanup) {
+        cleanupRef.current = () => undefined;
+      }
+    };
+
+    cleanupRef.current();
+    cleanupRef.current = cleanup;
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+  };
+
+  const reorderOffset = (displayIndex: number): number => {
+    if (!reorder) {
+      return 0;
+    }
+    if (displayIndex === reorder.fromDisplay) {
+      return reorder.deltaY;
+    }
+    if (
+      reorder.targetDisplay > reorder.fromDisplay &&
+      displayIndex > reorder.fromDisplay &&
+      displayIndex <= reorder.targetDisplay
+    ) {
+      return -reorder.rowHeight;
+    }
+    if (
+      reorder.targetDisplay < reorder.fromDisplay &&
+      displayIndex >= reorder.targetDisplay &&
+      displayIndex < reorder.fromDisplay
+    ) {
+      return reorder.rowHeight;
+    }
+    return 0;
+  };
 
   return (
-    <section className="view-stage library-view" aria-busy={loading} aria-label="音乐列表">
+    <section
+      className={`view-stage library-view ${showingPlaylist ? "is-playlist-mode" : ""} ${
+        reorder ? "is-reordering" : ""
+      }`}
+      aria-busy={loading}
+      aria-label={showingPlaylist ? "播放列表" : "音乐列表"}
+    >
       <div className="view-meta library-heading">
         <div className="library-title">
-          <h1>音乐列表</h1>
+          <div className="library-title-row">
+            <h1>{showingPlaylist ? "播放列表" : "音乐列表"}</h1>
+            <button
+              type="button"
+              className={`library-mode-toggle ${showingPlaylist ? "is-playlist" : ""}`}
+              onClick={toggleMode}
+              aria-pressed={showingPlaylist}
+              title={showingPlaylist ? "切换到音乐列表" : "只显示播放列表歌曲"}
+            >
+              {showingPlaylist ? <MusicNoteIcon size={15} /> : <QueueIcon size={15} />}
+              <span>{showingPlaylist ? "音乐列表" : "播放列表"}</span>
+            </button>
+          </div>
           <p>
-            {hasTracks ? (
+            {showingPlaylist ? (
+              hasPlaylist ? (
+                <>
+                  共 {playlistCount} 首 · {formatBytes(playlistBytes)} · 拖动右侧手柄调整顺序
+                </>
+              ) : (
+                "还没有加入播放列表的歌曲"
+              )
+            ) : hasTracks ? (
               <>
                 共 {tracks.length} 首 · {formatBytes(totalBytes)}
               </>
@@ -98,24 +410,22 @@ export function LibraryView({
             onClick={() => {
               if (hasPlaylist) {
                 onPlayPlaylist();
-              } else if (filtered[0]) {
-                onSelect(filtered[0].index);
+              } else if (rows[0]) {
+                onSelect(rows[0].index);
               }
             }}
             disabled={hasPlaylist ? false : !hasResults}
-            title={hasPlaylist ? `按列表顺序播放 ${playlist.length} 首歌曲` : "按全部歌曲顺序播放"}
+            title={hasPlaylist ? `按列表顺序播放 ${playlistCount} 首歌曲` : "按全部歌曲顺序播放"}
           >
             <PlayIcon size={16} />
             <span className="play-all-label">{hasPlaylist ? "播放列表" : "播放全部"}</span>
-            {hasPlaylist ? <span className="play-all-count">{playlist.length}</span> : null}
+            {hasPlaylist ? <span className="play-all-count">{playlistCount}</span> : null}
           </button>
         </div>
       </div>
 
       <div className="view-scroll-shell library-scroll-shell">
-        <div
-          className="view-scroll library-scroll"
-        >
+        <div className="view-scroll library-scroll" ref={scrollRef}>
           {error && hasTracks ? (
             <div className="inline-error" role="alert">
               <span>{error}</span>
@@ -131,29 +441,39 @@ export function LibraryView({
             <LoadFailure message={error} onReload={onReload} />
           ) : !hasTracks ? (
             <EmptyLibrary onReload={onReload} />
+          ) : showingPlaylist && !hasPlaylist ? (
+            <EmptyPlaylist stale={playlist.length > 0} onBack={() => setMode("library")} />
           ) : !hasResults ? (
             <div className="no-results">
               <SearchIcon size={24} />
               <h2>没有匹配的唱片</h2>
-              <p>换一个关键词，或清空搜索查看全部 {tracks.length} 首音乐。</p>
+              <p>
+                换一个关键词，或清空搜索查看
+                {showingPlaylist ? `播放列表的 ${playlistCount} 首音乐` : `全部 ${tracks.length} 首音乐`}。
+              </p>
               <button type="button" onClick={() => setQuery("")}>
                 清空搜索
               </button>
             </div>
           ) : (
-            <div className="track-list" aria-label={`${filtered.length} 首歌曲`}>
-              {filtered.map(({ track, index }, resultIndex) => (
+            <div className="track-list" aria-label={`${rows.length} 首歌曲`} ref={listRef}>
+              {rows.map((row, displayIndex) => (
                 <TrackRow
-                  key={track.id}
-                  track={track}
-                  index={index}
-                  resultIndex={resultIndex}
-                  active={index === currentIndex}
+                  key={row.track.id}
+                  track={row.track}
+                  index={row.index}
+                  resultIndex={displayIndex}
+                  active={row.index === currentIndex}
                   playing={isPlaying}
-                  playlistPosition={playlistPositions.get(track.id) ?? 0}
+                  playlistPosition={row.playlistPosition}
+                  playlistMode={showingPlaylist}
+                  reorderOffset={reorderOffset(displayIndex)}
+                  reordering={reorder?.trackId === row.track.id}
                   onSelect={onSelect}
                   onAddToPlaylist={onAddToPlaylist}
                   onRemoveFromPlaylist={onRemoveFromPlaylist}
+                  onReorderStart={startReorder}
+                  onReorderByKey={movePlaylistItem}
                 />
               ))}
             </div>
@@ -171,9 +491,14 @@ interface TrackRowProps {
   active: boolean;
   playing: boolean;
   playlistPosition: number;
+  playlistMode: boolean;
+  reorderOffset: number;
+  reordering: boolean;
   onSelect: (index: number) => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
+  onReorderStart: (event: PointerEvent, trackId: string, displayIndex: number) => void;
+  onReorderByKey: (trackId: string, direction: number) => void;
 }
 
 function TrackRow({
@@ -183,9 +508,14 @@ function TrackRow({
   active,
   playing,
   playlistPosition,
+  playlistMode,
+  reorderOffset,
+  reordering,
   onSelect,
   onAddToPlaylist,
   onRemoveFromPlaylist,
+  onReorderStart,
+  onReorderByKey,
 }: TrackRowProps) {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -220,8 +550,10 @@ function TrackRow({
     resetGesture();
     if (commit && wasHorizontal && Math.abs(offset) >= SWIPE_COMMIT) {
       if (offset < 0) {
-        onAddToPlaylist(track.id);
-      } else if (offset > 0 && queued) {
+        if (!playlistMode) {
+          onAddToPlaylist(track.id);
+        }
+      } else if (queued) {
         onRemoveFromPlaylist(track.id);
       }
     }
@@ -234,7 +566,14 @@ function TrackRow({
   };
 
   return (
-    <div className={`track-shell ${queued ? "is-queued" : ""}`}>
+    <div
+      className={`track-shell ${queued ? "is-queued" : ""} ${reordering ? "is-reordering" : ""}`}
+      style={
+        reorderOffset
+          ? ({ transform: `translateY(${reorderOffset}px)` } as CSSProperties)
+          : undefined
+      }
+    >
       <button
         type="button"
         className={`track-row ${active ? "is-active" : ""} ${dragging ? "is-dragging" : ""}`}
@@ -248,6 +587,9 @@ function TrackRow({
           onSelect(index);
         }}
         onPointerDown={(event) => {
+          if (reordering) {
+            return;
+          }
           if (event.pointerType === "mouse" && event.button !== 0) {
             return;
           }
@@ -285,7 +627,13 @@ function TrackRow({
             event.preventDefault();
           }
           const limit =
-            dx < 0 || (dx > 0 && queued) ? SWIPE_LIMIT : SWIPE_RESIST;
+            dx < 0
+              ? playlistMode
+                ? SWIPE_RESIST
+                : SWIPE_LIMIT
+              : queued
+                ? SWIPE_LIMIT
+                : SWIPE_RESIST;
           const nextDrag = Math.sign(dx) * Math.min(Math.abs(dx), limit);
           dragRef.current = nextDrag;
           setDragX(nextDrag);
@@ -327,20 +675,41 @@ function TrackRow({
           <span className="track-size">{formatBytes(track.bytes)}</span>
         </span>
       </button>
-      <button
-        type="button"
-        className={`playlist-remove ${queued ? "is-out" : ""}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onRemoveFromPlaylist(track.id);
-        }}
-        tabIndex={queued ? 0 : -1}
-        aria-hidden={!queued}
-        aria-label={`将 ${track.title} 移出播放列表`}
-        title="移出播放列表"
-      >
-        <ChevronRightIcon size={17} />
-      </button>
+      {playlistMode ? (
+        <button
+          type="button"
+          className="playlist-drag"
+          onPointerDown={(event) => onReorderStart(event, track.id, resultIndex)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              onReorderByKey(track.id, -1);
+            } else if (event.key === "ArrowDown") {
+              event.preventDefault();
+              onReorderByKey(track.id, 1);
+            }
+          }}
+          aria-label={`拖动调整 ${track.title} 的播放顺序`}
+          title="拖动调整播放顺序"
+        >
+          <DragHandleIcon size={18} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className={`playlist-remove ${queued ? "is-out" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemoveFromPlaylist(track.id);
+          }}
+          tabIndex={queued ? 0 : -1}
+          aria-hidden={!queued}
+          aria-label={`将 ${track.title} 移出播放列表`}
+          title="移出播放列表"
+        >
+          <ChevronRightIcon size={17} />
+        </button>
+      )}
     </div>
   );
 }
@@ -380,6 +749,27 @@ function EmptyLibrary({ onReload }: { onReload: () => void }) {
       <button type="button" onClick={onReload}>
         <MusicNoteIcon size={17} />
         重新扫描
+      </button>
+    </div>
+  );
+}
+
+function EmptyPlaylist({ stale, onBack }: { stale: boolean; onBack: () => void }) {
+  return (
+    <div className="empty-library empty-playlist">
+      <div className="empty-record" aria-hidden="true">
+        <span />
+      </div>
+      <span className="eyebrow">PLAY ORDER</span>
+      <h2>{stale ? "播放列表里的歌曲已不在曲库" : "播放列表还是空的"}</h2>
+      <p>
+        {stale
+          ? "曲库变化后这些曲目已不可用，回到音乐列表可以重新选择。"
+          : "在音乐列表里向左滑动歌曲，就能按滑动顺序加入播放列表。"}
+      </p>
+      <button type="button" onClick={onBack}>
+        <MusicNoteIcon size={17} />
+        返回音乐列表
       </button>
     </div>
   );
