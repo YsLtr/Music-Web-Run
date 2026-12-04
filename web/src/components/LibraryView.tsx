@@ -348,9 +348,7 @@ export function LibraryView({
 
   return (
     <section
-      className={`view-stage library-view ${showingPlaylist ? "is-playlist-mode" : ""} ${
-        reorder ? "is-reordering" : ""
-      }`}
+      className={`view-stage library-view ${reorder ? "is-reordering" : ""}`}
       aria-busy={loading}
       aria-label={showingPlaylist ? "播放列表" : "音乐列表"}
     >
@@ -360,12 +358,10 @@ export function LibraryView({
             <h1>{showingPlaylist ? "播放列表" : "音乐列表"}</h1>
             <button
               type="button"
-              className={`library-mode-switch ${showingPlaylist ? "is-playlist" : ""}`}
+              className="library-mode-switch"
               onClick={toggleMode}
-              role="switch"
-              aria-checked={showingPlaylist}
-              aria-label="只显示播放列表歌曲"
-              title={showingPlaylist ? "切换到音乐列表" : "只显示播放列表歌曲"}
+              aria-label="切换音乐列表与播放列表"
+              title="切换音乐列表与播放列表"
             >
               <ArrowSwitchIcon size={16} />
             </button>

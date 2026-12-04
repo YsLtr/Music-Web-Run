@@ -46,10 +46,6 @@
   }
 }
 
-.library-mode-switch.is-playlist {
-  color: var(--accent);
-}
-
 .library-heading-tools {
   display: flex;
   align-items: center;
