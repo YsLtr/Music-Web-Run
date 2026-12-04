@@ -322,16 +322,30 @@
   pointer-events: none;
 }
 
-.track-shell.is-queued:not(.is-interacting)
+.library-view:not(.is-reordering) .track-shell.is-queued:not(.is-interacting)
   + .track-shell.is-queued:not(.is-interacting)
   > .track-row::before {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-.track-shell.is-queued:not(.is-interacting):has(
+.library-view:not(.is-reordering) .track-shell.is-queued:not(.is-interacting):has(
   + .track-shell.is-queued:not(.is-interacting)
 ) > .track-row::before {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.library-view.is-reordering .track-list > .track-shell.is-queued > .track-row::before {
+  border-radius: 12px;
+}
+
+.library-view.is-reordering .track-list > .track-shell.is-connected-up > .track-row::before {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.library-view.is-reordering .track-list > .track-shell.is-connected-down > .track-row::before {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }

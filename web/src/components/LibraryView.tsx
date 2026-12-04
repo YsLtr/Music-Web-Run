@@ -346,6 +346,42 @@ export function LibraryView({
     return 0;
   };
 
+  const connections = useMemo<Array<{ up: boolean; down: boolean }>>(() => {
+    if (!reorder) {
+      return [];
+    }
+    const slots: Array<number | null> = Array.from({ length: rows.length }, () => null);
+    for (let index = 0; index < rows.length; index += 1) {
+      if (index === reorder.fromDisplay) {
+        continue;
+      }
+      let slot = index;
+      if (reorder.targetDisplay > reorder.fromDisplay) {
+        if (index > reorder.fromDisplay && index <= reorder.targetDisplay) {
+          slot = index - 1;
+        }
+      } else if (reorder.targetDisplay < reorder.fromDisplay) {
+        if (index >= reorder.targetDisplay && index < reorder.fromDisplay) {
+          slot = index + 1;
+        }
+      }
+      slots[slot] = index;
+    }
+    const result = rows.map(() => ({ up: false, down: false }));
+    slots.forEach((rowIndex, slot) => {
+      if (rowIndex === null) {
+        return;
+      }
+      const previous = slot > 0 ? slots[slot - 1] : null;
+      const next = slot < slots.length - 1 ? slots[slot + 1] : null;
+      result[rowIndex] = {
+        up: previous !== null,
+        down: next !== null,
+      };
+    });
+    return result;
+  }, [reorder, rows]);
+
   return (
     <section
       className={`view-stage library-view ${reorder ? "is-reordering" : ""}`}
@@ -466,6 +502,8 @@ export function LibraryView({
                   playlistMode={showingPlaylist}
                   reorderOffset={reorderOffset(displayIndex)}
                   reordering={reorder?.trackId === row.track.id}
+                  connectUp={connections[displayIndex]?.up ?? false}
+                  connectDown={connections[displayIndex]?.down ?? false}
                   onSelect={onSelect}
                   onAddToPlaylist={onAddToPlaylist}
                   onRemoveFromPlaylist={onRemoveFromPlaylist}
@@ -491,6 +529,8 @@ interface TrackRowProps {
   playlistMode: boolean;
   reorderOffset: number;
   reordering: boolean;
+  connectUp: boolean;
+  connectDown: boolean;
   onSelect: (index: number) => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
@@ -508,6 +548,8 @@ function TrackRow({
   playlistMode,
   reorderOffset,
   reordering,
+  connectUp,
+  connectDown,
   onSelect,
   onAddToPlaylist,
   onRemoveFromPlaylist,
@@ -566,7 +608,7 @@ function TrackRow({
     <div
       className={`track-shell ${queued ? "is-queued" : ""} ${reordering ? "is-reordering" : ""} ${
         dragging || reordering ? "is-interacting" : ""
-      }`}
+      } ${connectUp ? "is-connected-up" : ""} ${connectDown ? "is-connected-down" : ""}`}
       style={
         reorderOffset
           ? ({ transform: `translateY(${reorderOffset}px)` } as CSSProperties)
