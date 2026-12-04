@@ -291,22 +291,17 @@ export function LibraryView({
     if (!ring || !outline) {
       return;
     }
-    const duration = 920;
+    const duration = 1500;
     const sweep = outline.animate(
-      [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }],
-      { duration, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
-    );
-    const glow = ring.animate(
       [
-        { opacity: 0, offset: 0 },
-        { opacity: 1, offset: 0.08 },
-        { opacity: 1, offset: 0.86 },
-        { opacity: 0, offset: 1 },
+        { strokeDasharray: "0 200", strokeDashoffset: 0, offset: 0 },
+        { strokeDasharray: "100 200", strokeDashoffset: -15, offset: 0.5 },
+        { strokeDasharray: "0 200", strokeDashoffset: -126, offset: 1 },
       ],
-      { duration, easing: "linear" },
+      { duration, easing: "ease-in-out" },
     );
-    locateRingAnimationsRef.current = [sweep, glow];
-    Promise.all([sweep.finished, glow.finished])
+    locateRingAnimationsRef.current = [sweep];
+    sweep.finished
       .catch(() => undefined)
       .finally(() => {
         if (locateRingAnimationsRef.current.includes(sweep)) {
@@ -1032,7 +1027,7 @@ function TrackRow({
               height="100%"
               rx="12"
               ry="12"
-              pathLength={100}
+              pathLength={126}
             />
           </svg>
         </span>

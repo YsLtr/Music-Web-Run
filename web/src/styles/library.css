@@ -332,7 +332,6 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  opacity: 0;
 }
 
 .track-locate-ring > svg {
@@ -347,8 +346,8 @@
   stroke: var(--accent);
   stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 22 78;
-  stroke-dashoffset: 100;
+  stroke-dasharray: 0 200;
+  stroke-dashoffset: 0;
   filter: drop-shadow(0 0 5px rgb(var(--accent-rgb) / 0.7));
 }
 
