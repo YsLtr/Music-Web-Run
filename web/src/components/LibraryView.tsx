@@ -293,7 +293,7 @@ export function LibraryView({
     if (!ring || !outline) {
       return;
     }
-    const duration = 1500;
+    const duration = 800;
     const sweep = outline.animate(
       [
         { strokeDasharray: "0 200", strokeDashoffset: 0, offset: 0 },
