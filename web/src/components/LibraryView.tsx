@@ -126,6 +126,7 @@ export function LibraryView({
   const locateHandledRef = useRef(locateRequest);
   const pendingLocateIdRef = useRef<string | null>(null);
   const locateScrollFrameRef = useRef<number | null>(null);
+  const locateRingAnimationsRef = useRef<Animation[]>([]);
 
   useEffect(() => {
     return () => {
@@ -270,7 +271,49 @@ export function LibraryView({
     );
   };
 
-  const scrollRowToSectionCenter = (shell: HTMLElement) => {
+  const cancelLocateRing = () => {
+    locateRingAnimationsRef.current.forEach((animation) => animation.cancel());
+    locateRingAnimationsRef.current = [];
+  };
+
+  const playLocateRing = (shell: HTMLElement) => {
+    cancelLocateRing();
+    if (
+      !shell.isConnected ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const ring = shell.querySelector<HTMLElement>(".track-locate-ring");
+    const outline = ring?.querySelector<SVGRectElement>("rect");
+    if (!ring || !outline) {
+      return;
+    }
+    const duration = 920;
+    const sweep = outline.animate(
+      [{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }],
+      { duration, easing: "cubic-bezier(0.4, 0, 0.2, 1)" },
+    );
+    const glow = ring.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 1, offset: 0.08 },
+        { opacity: 1, offset: 0.86 },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration, easing: "linear" },
+    );
+    locateRingAnimationsRef.current = [sweep, glow];
+    Promise.all([sweep.finished, glow.finished])
+      .catch(() => undefined)
+      .finally(() => {
+        if (locateRingAnimationsRef.current.includes(sweep)) {
+          locateRingAnimationsRef.current = [];
+        }
+      });
+  };
+
+  const scrollRowToSectionCenter = (shell: HTMLElement, onSettled?: () => void) => {
     const scroll = scrollRef.current;
     const section = sectionRef.current;
     if (!scroll || !section) {
@@ -290,6 +333,7 @@ export function LibraryView({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       scroll.scrollTop = destination;
+      onSettled?.();
       return;
     }
     const duration = Math.min(760, 360 + Math.abs(distance) * 0.32);
@@ -307,12 +351,16 @@ export function LibraryView({
       }
       locateScrollFrameRef.current = null;
       scroll.scrollTop = destination;
+      onSettled?.();
     };
     locateScrollFrameRef.current = window.requestAnimationFrame(step);
   };
 
   useEffect(() => {
-    return stopLocateScroll;
+    return () => {
+      stopLocateScroll();
+      cancelLocateRing();
+    };
   }, []);
 
   useEffect(() => {
@@ -342,7 +390,7 @@ export function LibraryView({
       pendingLocateIdRef.current = track.id;
       return;
     }
-    scrollRowToSectionCenter(shell);
+    scrollRowToSectionCenter(shell, () => playLocateRing(shell));
   }, [currentIndex, locateRequest, mode, playlist, query, tracks]);
 
   useLayoutEffect(() => {
@@ -355,7 +403,7 @@ export function LibraryView({
       return;
     }
     pendingLocateIdRef.current = null;
-    scrollRowToSectionCenter(shell);
+    scrollRowToSectionCenter(shell, () => playLocateRing(shell));
   }, [rows]);
 
   const playlistCount = playlistEntries.length;
@@ -930,6 +978,19 @@ function TrackRow({
         <span className="track-file">
           <span className="format-pill">{track.format}</span>
           <span className="track-size">{formatBytes(track.bytes)}</span>
+        </span>
+        <span className="track-locate-ring" aria-hidden="true">
+          <svg width="100%" height="100%">
+            <rect
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              rx="12"
+              ry="12"
+              pathLength={100}
+            />
+          </svg>
         </span>
       </button>
       {playlistMode ? (
