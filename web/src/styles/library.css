@@ -460,31 +460,39 @@
 
 .track-shell.is-queued .track-row {
   content-visibility: visible;
-  background: transparent;
+  border-color: transparent;
+  background:
+    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.14)),
+    rgb(8 12 14 / 0.18);
+  background-clip: border-box;
+  background-origin: border-box;
 }
 
 .track-shell.is-queued .track-row::before {
   content: "";
   position: absolute;
   inset: -1px;
-  z-index: -1;
+  z-index: 2;
+  border: 1px solid transparent;
   border-radius: 12px;
-  background:
-    linear-gradient(90deg, rgb(var(--accent-rgb) / 0.07), rgb(var(--accent-rgb) / 0.14)),
-    rgb(8 12 14 / 0.18);
   pointer-events: none;
+  transition: border-color 180ms var(--ease-out);
+}
+
+.track-shell.is-queued .track-row.is-active::before {
+  border-color: rgb(var(--accent-rgb) / 0.17);
 }
 
 .track-shell.is-queued:not(.is-interacting)
   + .track-shell.is-queued:not(.is-interacting)
-  > .track-row::before {
+  > .track-row {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
 .track-shell.is-queued:not(.is-interacting):has(
   + .track-shell.is-queued:not(.is-interacting)
-) > .track-row::before {
+) > .track-row {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -509,8 +517,15 @@
 
 @media (hover: hover) and (pointer: fine) {
   .track-shell.is-queued .track-row:hover {
-    background: transparent;
     transform: translateX(calc(var(--track-drag, 0px) + var(--track-offset)));
+  }
+
+  .track-shell.is-queued .track-row:hover::before {
+    border-color: rgb(255 255 255 / 0.055);
+  }
+
+  .track-shell.is-queued .track-row.is-active:hover::before {
+    border-color: rgb(var(--accent-rgb) / 0.25);
   }
 }
 
