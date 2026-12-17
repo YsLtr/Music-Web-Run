@@ -711,6 +711,17 @@ export function LibraryView({
               type="search"
               value={query}
               onInput={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" && event.code !== "Escape") {
+                  return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                if (query) {
+                  setQuery("");
+                }
+                event.currentTarget.blur();
+              }}
               placeholder="搜索歌曲、艺术家或专辑"
               aria-label="搜索音乐"
               spellcheck={false}
