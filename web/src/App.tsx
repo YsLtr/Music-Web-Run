@@ -138,7 +138,18 @@ export function App() {
       }
 
       const key = event.key.toLowerCase();
-      if (event.code === "Space" || key === "k") {
+      const spacePressed = event.code === "Space" || key === " ";
+      if (spacePressed) {
+        if (
+          target?.closest(
+            'button, a[href], summary, [role="button"]',
+          )
+        ) {
+          return;
+        }
+        event.preventDefault();
+        player.toggle();
+      } else if (key === "k") {
         event.preventDefault();
         player.toggle();
       } else if (key === "arrowright") {
