@@ -180,12 +180,15 @@ export function App() {
           toggleView();
         }
       } else if (key === "escape") {
-        setView("library");
+        if (view === "lyrics") {
+          event.preventDefault();
+          setView("library");
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle]);
+  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle, view]);
 
   const themeStyle = {
     ...themeVariables(theme),
