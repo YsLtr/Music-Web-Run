@@ -1,4 +1,5 @@
 import type { CSSProperties } from "preact";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { formatTime } from "../lib/format";
 import type { Player } from "../hooks/usePlayer";
 import type { Track } from "../types";
@@ -12,9 +13,15 @@ interface TransportRailProps {
 
 export function TransportRail({ player, tracks, compact }: TransportRailProps) {
   const { currentTrack, isPlaying, currentTime, duration, buffering } = player;
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
   const canUseTransport = tracks.length > 0;
   const canSkip = tracks.length > 1;
-  const progress = duration > 0 ? Math.min(Math.max(currentTime / duration, 0), 1) : 0;
+  const displayTime = scrubTime ?? currentTime;
+  const progress = duration > 0 ? Math.min(Math.max(displayTime / duration, 0), 1) : 0;
+
+  useEffect(() => {
+    setScrubTime(null);
+  }, [currentTrack?.id]);
 
   return (
     <aside className="transport-rail" aria-label="播放控制">
@@ -56,16 +63,18 @@ export function TransportRail({ player, tracks, compact }: TransportRailProps) {
 
         <div className="rail-scrub-main">
           <div className="rail-clock" aria-hidden="true">
-            <span>{currentTrack ? formatTime(currentTime) : "0:00"}</span>
+            <span>{currentTrack ? formatTime(displayTime) : "0:00"}</span>
             <span>{currentTrack && duration > 0 ? formatTime(duration) : "--:--"}</span>
           </div>
 
           <RailProgress
-            currentTime={currentTime}
+            currentTime={displayTime}
             duration={duration}
             progress={progress}
             enabled={Boolean(currentTrack && duration > 0)}
             horizontal={compact}
+            scrubbing={scrubTime !== null}
+            onScrub={setScrubTime}
             onSeek={player.seek}
           />
         </div>
@@ -99,6 +108,8 @@ interface RailProgressProps {
   progress: number;
   enabled: boolean;
   horizontal: boolean;
+  scrubbing: boolean;
+  onScrub: (seconds: number | null) => void;
   onSeek: (seconds: number) => void;
 }
 
@@ -108,25 +119,39 @@ function RailProgress({
   progress,
   enabled,
   horizontal,
+  scrubbing,
+  onScrub,
   onSeek,
 }: RailProgressProps) {
-  const seekAt = (element: HTMLElement, clientX: number, clientY: number) => {
+  const scrubRef = useRef<number | null>(null);
+
+  const timeAt = (element: HTMLElement, clientX: number, clientY: number): number | null => {
     if (!enabled || duration <= 0) {
-      return;
+      return null;
     }
     const bounds = element.getBoundingClientRect();
     const extent = horizontal ? bounds.width : bounds.height;
     if (extent <= 0) {
-      return;
+      return null;
     }
     const offset = horizontal ? clientX - bounds.left : clientY - bounds.top;
     const fraction = Math.min(Math.max(offset / extent, 0), 1);
-    onSeek(fraction * duration);
+    return fraction * duration;
+  };
+
+  const commitScrub = () => {
+    const seconds = scrubRef.current;
+    if (seconds === null) {
+      return;
+    }
+    scrubRef.current = null;
+    onScrub(null);
+    onSeek(seconds);
   };
 
   return (
     <div
-      className={`vertical-progress ${horizontal ? "is-horizontal" : ""} ${enabled ? "" : "is-disabled"}`}
+      className={`vertical-progress ${horizontal ? "is-horizontal" : ""} ${enabled ? "" : "is-disabled"} ${scrubbing ? "is-scrubbing" : ""}`}
       role="slider"
       tabIndex={enabled ? 0 : -1}
       aria-label="播放进度"
@@ -140,23 +165,42 @@ function RailProgress({
         if (!enabled || event.button !== 0) {
           return;
         }
+        const seconds = timeAt(event.currentTarget, event.clientX, event.clientY);
+        if (seconds === null) {
+          return;
+        }
         event.currentTarget.setPointerCapture(event.pointerId);
-        seekAt(event.currentTarget, event.clientX, event.clientY);
+        scrubRef.current = seconds;
+        onScrub(seconds);
       }}
       onPointerMove={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          seekAt(event.currentTarget, event.clientX, event.clientY);
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          return;
         }
+        const seconds = timeAt(event.currentTarget, event.clientX, event.clientY);
+        if (seconds === null) {
+          return;
+        }
+        scrubRef.current = seconds;
+        onScrub(seconds);
       }}
       onPointerUp={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          return;
         }
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        commitScrub();
       }}
       onPointerCancel={(event) => {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          return;
         }
+        event.currentTarget.releasePointerCapture(event.pointerId);
+        scrubRef.current = null;
+        onScrub(null);
+      }}
+      onLostPointerCapture={() => {
+        commitScrub();
       }}
       onKeyDown={(event) => {
         if (!enabled) {
