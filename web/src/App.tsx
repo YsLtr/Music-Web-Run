@@ -127,6 +127,9 @@ export function App() {
       if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+      if (event.defaultPrevented) {
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target?.isContentEditable ||
@@ -153,11 +156,17 @@ export function App() {
         event.preventDefault();
         player.toggle();
       } else if (key === "arrowright") {
+        if (target?.closest('[role="slider"]')) {
+          return;
+        }
         if (player.currentTrack) {
           event.preventDefault();
           player.seek(currentTimeRef.current + 5);
         }
       } else if (key === "arrowleft") {
+        if (target?.closest('[role="slider"]')) {
+          return;
+        }
         if (player.currentTrack) {
           event.preventDefault();
           player.seek(currentTimeRef.current - 5);
