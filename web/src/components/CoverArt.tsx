@@ -32,6 +32,7 @@ export function CoverArt({ track, size = "thumb", eager = false, className = "" 
       decoding="async"
       crossOrigin="anonymous"
       draggable={false}
+      tabIndex={-1}
       onError={() => setFailed(true)}
     />
   );
@@ -39,7 +40,12 @@ export function CoverArt({ track, size = "thumb", eager = false, className = "" 
 
 function CoverPlaceholder({ className, label }: { className: string; label: string }) {
   return (
-    <span className={`cover-art cover-placeholder ${className}`} role="img" aria-label={label}>
+    <span
+      className={`cover-art cover-placeholder ${className}`}
+      role="img"
+      aria-label={label}
+      tabIndex={-1}
+    >
       <span className="cover-placeholder-disc" aria-hidden="true" />
     </span>
   );
