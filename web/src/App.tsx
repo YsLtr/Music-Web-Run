@@ -47,6 +47,16 @@ function loadAnalysisEnabled(): boolean {
   }
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.tagName === "SELECT")
+  );
+}
+
 export function App() {
   const { library, loading, error: libraryError, reload } = useLibrary();
   const tracks = library?.tracks ?? [];
@@ -130,13 +140,8 @@ export function App() {
       if (event.defaultPrevented) {
         return;
       }
-      const target = event.target as HTMLElement | null;
-      if (
-        target?.isContentEditable ||
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT"
-      ) {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (isEditableTarget(target)) {
         return;
       }
 
@@ -202,6 +207,40 @@ export function App() {
     toggleView,
     view,
   ]);
+
+  useEffect(() => {
+    let pointerDownTarget: EventTarget | null = null;
+
+    const onPointerDown = (event: PointerEvent) => {
+      pointerDownTarget = event.target;
+    };
+
+    const releasePointerFocus = () => {
+      const target = pointerDownTarget;
+      pointerDownTarget = null;
+      if (!target || isEditableTarget(target)) {
+        return;
+      }
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active.contains(target instanceof Node ? target : null) &&
+        !isEditableTarget(active)
+      ) {
+        active.blur();
+      }
+    };
+
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", releasePointerFocus, true);
+    window.addEventListener("pointercancel", releasePointerFocus, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", releasePointerFocus, true);
+      window.removeEventListener("pointercancel", releasePointerFocus, true);
+    };
+  }, []);
 
   const themeStyle = {
     ...themeVariables(theme),
