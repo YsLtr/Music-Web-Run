@@ -140,9 +140,8 @@ export function App() {
         return;
       }
 
-      const key = event.key.toLowerCase();
-      const spacePressed = event.code === "Space" || key === " ";
-      if (spacePressed) {
+      const code = event.code;
+      if (code === "Space") {
         if (
           target?.closest(
             'button, a[href], summary, [role="button"]',
@@ -152,10 +151,10 @@ export function App() {
         }
         event.preventDefault();
         player.toggle();
-      } else if (key === "k") {
+      } else if (code === "KeyK") {
         event.preventDefault();
         player.toggle();
-      } else if (key === "arrowright") {
+      } else if (code === "ArrowRight") {
         if (target?.closest('[role="slider"]')) {
           return;
         }
@@ -163,7 +162,7 @@ export function App() {
           event.preventDefault();
           player.seek(currentTimeRef.current + 5);
         }
-      } else if (key === "arrowleft") {
+      } else if (code === "ArrowLeft") {
         if (target?.closest('[role="slider"]')) {
           return;
         }
@@ -171,15 +170,15 @@ export function App() {
           event.preventDefault();
           player.seek(currentTimeRef.current - 5);
         }
-      } else if (key === "n") {
+      } else if (code === "KeyN") {
         player.next();
-      } else if (key === "p") {
+      } else if (code === "KeyP") {
         player.previous();
-      } else if (key === "l") {
+      } else if (code === "KeyL") {
         if (hasCurrent) {
           toggleView();
         }
-      } else if (key === "escape") {
+      } else if (code === "Escape") {
         if (view === "lyrics") {
           event.preventDefault();
           setView("library");
