@@ -81,12 +81,12 @@ export function App() {
     savePlaylist(playlist);
   }, [playlist]);
 
-  const toggleView = () => {
-    if (!player.currentTrack) {
+  const toggleView = useCallback(() => {
+    if (!hasCurrent) {
       return;
     }
     setView((current) => (current === "library" ? "lyrics" : "library"));
-  };
+  }, [hasCurrent]);
 
   const locateCurrentTrack = useCallback(() => {
     if (view !== "library") {
@@ -182,7 +182,10 @@ export function App() {
           toggleView();
         }
       } else if (code === "Escape") {
-        if (view === "lyrics") {
+        if (player.error) {
+          event.preventDefault();
+          player.clearError();
+        } else if (view === "lyrics") {
           event.preventDefault();
           setView("library");
         }
@@ -190,7 +193,18 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [hasCurrent, player.currentTrack, player.next, player.previous, player.seek, player.toggle, view]);
+  }, [
+    hasCurrent,
+    player.clearError,
+    player.currentTrack,
+    player.error,
+    player.next,
+    player.previous,
+    player.seek,
+    player.toggle,
+    toggleView,
+    view,
+  ]);
 
   const themeStyle = {
     ...themeVariables(theme),
