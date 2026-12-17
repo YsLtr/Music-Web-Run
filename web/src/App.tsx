@@ -141,6 +141,9 @@ export function App() {
       }
 
       const code = event.code;
+      if (event.repeat && code !== "ArrowLeft" && code !== "ArrowRight") {
+        return;
+      }
       if (code === "Space") {
         if (
           target?.closest(
