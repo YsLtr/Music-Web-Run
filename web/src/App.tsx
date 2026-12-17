@@ -141,20 +141,17 @@ export function App() {
       }
 
       const code = event.code;
+      if (code === "Space") {
+        event.preventDefault();
+        if (!event.repeat) {
+          player.toggle();
+        }
+        return;
+      }
       if (event.repeat && code !== "ArrowLeft" && code !== "ArrowRight") {
         return;
       }
-      if (code === "Space") {
-        if (
-          target?.closest(
-            'button, a[href], summary, [role="button"]',
-          )
-        ) {
-          return;
-        }
-        event.preventDefault();
-        player.toggle();
-      } else if (code === "KeyK") {
+      if (code === "KeyK") {
         event.preventDefault();
         player.toggle();
       } else if (code === "ArrowRight") {
