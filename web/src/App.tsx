@@ -12,6 +12,7 @@ import { useTheme } from "./hooks/useTheme";
 import { themeVariables } from "./lib/colors";
 import { useCoverObjectURL } from "./lib/coverResources";
 import { applyThemeIcon } from "./lib/favicon";
+import { consumeSharedTrackId } from "./lib/share";
 import type { ViewMode } from "./types";
 
 const PLAYLIST_STORAGE_KEY = "mwr.playlist.v1";
@@ -73,6 +74,7 @@ export function App() {
   }, [playlist, tracks]);
   const player = usePlayer(tracks, appName, playlistIndices, analysisEnabled);
   const [view, setView] = useState<ViewMode>("library");
+  const sharedTrackHandledRef = useRef(false);
   const portraitMobile = useMediaQuery("(max-width: 760px) and (orientation: portrait)");
   const theme = useTheme(player.currentTrack);
   const previousTheme = useTheme(player.previousTrack);
@@ -90,6 +92,23 @@ export function App() {
   useEffect(() => {
     savePlaylist(playlist);
   }, [playlist]);
+
+  useEffect(() => {
+    if (sharedTrackHandledRef.current || loading) {
+      return;
+    }
+    sharedTrackHandledRef.current = true;
+    const sharedTrackId = consumeSharedTrackId();
+    if (!sharedTrackId) {
+      return;
+    }
+    const sharedIndex = tracks.findIndex((track) => track.id === sharedTrackId);
+    if (sharedIndex < 0) {
+      return;
+    }
+    setView("lyrics");
+    player.playTrack(sharedIndex, true);
+  }, [loading, tracks, player.playTrack]);
 
   const toggleView = useCallback(() => {
     if (!hasCurrent) {

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { lyricIndexAtTime } from "../lib/lrc";
 import { getCachedLyrics, loadLyrics } from "../lib/lyrics";
+import { copyTrackLink } from "../lib/share";
 import type { LyricDocument, LyricLine, Track } from "../types";
 import { MusicNoteIcon } from "./Icons";
 
@@ -38,12 +39,22 @@ export function LyricsView({
   const [lyrics, setLyrics] = useState<LyricState>(() => initialLyricState(track));
   const [scrolling, setScrolling] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastAlignedIndexRef = useRef(-1);
   const pauseAutoScrollUntilRef = useRef(0);
   const scrollingRef = useRef(false);
   const manualScrollingRef = useRef(false);
   const scrollStopTimerRef = useRef(0);
+  const copyStateTimerRef = useRef(0);
+
+  const copyLink = () => {
+    void copyTrackLink(track.id).then((copied) => {
+      setCopyState(copied ? "copied" : "failed");
+      window.clearTimeout(copyStateTimerRef.current);
+      copyStateTimerRef.current = window.setTimeout(() => setCopyState("idle"), 1600);
+    });
+  };
 
   const onLyricsScroll = () => {
     if (!manualScrollingRef.current) {
@@ -68,7 +79,10 @@ export function LyricsView({
   };
 
   useEffect(() => {
-    return () => window.clearTimeout(scrollStopTimerRef.current);
+    return () => {
+      window.clearTimeout(scrollStopTimerRef.current);
+      window.clearTimeout(copyStateTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -203,11 +217,16 @@ export function LyricsView({
     >
       <div className="view-meta lyrics-meta">
         <div>
-          <h1>{track.title}</h1>
+          <h1 onDblClick={copyLink} title="双击复制歌曲链接">{track.title}</h1>
           <p>
             {track.artist || "未知艺术家"}
             {track.album ? ` · ${track.album}` : ""}
             <span className={`playback-state ${isPlaying ? "is-live" : ""}`}>{playbackLabel}</span>
+            {copyState !== "idle" ? (
+              <span className={`playback-state ${copyState === "copied" ? "is-live" : ""}`} role="status">
+                {copyState === "copied" ? "链接已复制" : "复制失败"}
+              </span>
+            ) : null}
           </p>
         </div>
         <div className="lyrics-state">
