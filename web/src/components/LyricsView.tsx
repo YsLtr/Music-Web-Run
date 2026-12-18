@@ -6,6 +6,9 @@ import type { LyricDocument, LyricLine, Track } from "../types";
 import { MusicNoteIcon } from "./Icons";
 
 const EMPTY_LINES: LyricLine[] = [];
+const DOUBLE_TAP_INTERVAL_MS = 450;
+const DOUBLE_TAP_DISTANCE = 40;
+const TAP_MOVE_TOLERANCE = 24;
 const REDUCED_MOTION =
   typeof window === "undefined"
     ? null
@@ -47,9 +50,8 @@ export function LyricsView({
   const manualScrollingRef = useRef(false);
   const scrollStopTimerRef = useRef(0);
   const copyStateTimerRef = useRef(0);
-  const touchStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
-  const lastTouchTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
-  const touchCopyAtRef = useRef(0);
+  const tapStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
   const copyLink = () => {
     void copyTrackLink(track.id).then((copied) => {
@@ -60,10 +62,10 @@ export function LyricsView({
   };
 
   const handleTitlePointerDown = (event: PointerEvent) => {
-    if (event.pointerType === "mouse" || !event.isPrimary) {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
       return;
     }
-    touchStartRef.current = {
+    tapStartRef.current = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -71,43 +73,38 @@ export function LyricsView({
   };
 
   const handleTitlePointerUp = (event: PointerEvent) => {
-    if (event.pointerType === "mouse" || !event.isPrimary) {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) {
       return;
     }
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
     if (!start || start.pointerId !== event.pointerId) {
       return;
     }
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 24) {
-      lastTouchTapRef.current = null;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_MOVE_TOLERANCE) {
+      lastTapRef.current = null;
       return;
     }
     const now = Date.now();
-    const previous = lastTouchTapRef.current;
+    const previous = lastTapRef.current;
     if (
       previous &&
-      now - previous.time <= 350 &&
-      Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= 40
+      now - previous.time <= DOUBLE_TAP_INTERVAL_MS &&
+      Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= DOUBLE_TAP_DISTANCE
     ) {
-      lastTouchTapRef.current = null;
-      touchCopyAtRef.current = now;
-      event.preventDefault();
+      lastTapRef.current = null;
+      if (event.pointerType !== "mouse") {
+        event.preventDefault();
+      }
       copyLink();
       return;
     }
-    lastTouchTapRef.current = { time: now, x: event.clientX, y: event.clientY };
+    lastTapRef.current = { time: now, x: event.clientX, y: event.clientY };
   };
 
   const handleTitlePointerCancel = () => {
-    touchStartRef.current = null;
-  };
-
-  const handleTitleDoubleClick = () => {
-    if (Date.now() - touchCopyAtRef.current < 600) {
-      return;
-    }
-    copyLink();
+    tapStartRef.current = null;
+    lastTapRef.current = null;
   };
 
   const onLyricsScroll = () => {
@@ -272,7 +269,6 @@ export function LyricsView({
       <div className="view-meta lyrics-meta">
         <div>
           <h1
-            onDblClick={handleTitleDoubleClick}
             onPointerDown={handleTitlePointerDown}
             onPointerUp={handleTitlePointerUp}
             onPointerCancel={handleTitlePointerCancel}
