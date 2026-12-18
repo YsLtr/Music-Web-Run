@@ -51,6 +51,7 @@
   text-overflow: ellipsis;
   text-shadow: 0 3px 35px rgb(0 0 0 / 0.26);
   white-space: nowrap;
+  touch-action: manipulation;
 }
 
 .view-meta p {

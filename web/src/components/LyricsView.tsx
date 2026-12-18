@@ -47,6 +47,9 @@ export function LyricsView({
   const manualScrollingRef = useRef(false);
   const scrollStopTimerRef = useRef(0);
   const copyStateTimerRef = useRef(0);
+  const touchStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  const lastTouchTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const touchCopyAtRef = useRef(0);
 
   const copyLink = () => {
     void copyTrackLink(track.id).then((copied) => {
@@ -54,6 +57,57 @@ export function LyricsView({
       window.clearTimeout(copyStateTimerRef.current);
       copyStateTimerRef.current = window.setTimeout(() => setCopyState("idle"), 1600);
     });
+  };
+
+  const handleTitlePointerDown = (event: PointerEvent) => {
+    if (event.pointerType === "mouse" || !event.isPrimary) {
+      return;
+    }
+    touchStartRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  };
+
+  const handleTitlePointerUp = (event: PointerEvent) => {
+    if (event.pointerType === "mouse" || !event.isPrimary) {
+      return;
+    }
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.pointerId !== event.pointerId) {
+      return;
+    }
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 24) {
+      lastTouchTapRef.current = null;
+      return;
+    }
+    const now = Date.now();
+    const previous = lastTouchTapRef.current;
+    if (
+      previous &&
+      now - previous.time <= 350 &&
+      Math.hypot(event.clientX - previous.x, event.clientY - previous.y) <= 40
+    ) {
+      lastTouchTapRef.current = null;
+      touchCopyAtRef.current = now;
+      event.preventDefault();
+      copyLink();
+      return;
+    }
+    lastTouchTapRef.current = { time: now, x: event.clientX, y: event.clientY };
+  };
+
+  const handleTitlePointerCancel = () => {
+    touchStartRef.current = null;
+  };
+
+  const handleTitleDoubleClick = () => {
+    if (Date.now() - touchCopyAtRef.current < 600) {
+      return;
+    }
+    copyLink();
   };
 
   const onLyricsScroll = () => {
@@ -217,7 +271,15 @@ export function LyricsView({
     >
       <div className="view-meta lyrics-meta">
         <div>
-          <h1 onDblClick={copyLink} title="双击复制歌曲链接">{track.title}</h1>
+          <h1
+            onDblClick={handleTitleDoubleClick}
+            onPointerDown={handleTitlePointerDown}
+            onPointerUp={handleTitlePointerUp}
+            onPointerCancel={handleTitlePointerCancel}
+            title="双击复制歌曲链接"
+          >
+            {track.title}
+          </h1>
           <p>
             {track.artist || "未知艺术家"}
             {track.album ? ` · ${track.album}` : ""}
