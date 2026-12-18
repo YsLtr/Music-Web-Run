@@ -12,12 +12,13 @@ interface TransportRailProps {
 }
 
 export function TransportRail({ player, tracks, compact }: TransportRailProps) {
-  const { currentTrack, isPlaying, currentTime, duration, buffering } = player;
+  const { currentTrack, isPlaying, currentTime, duration, buffering, retrying } = player;
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const canUseTransport = tracks.length > 0;
   const canSkip = tracks.length > 1;
   const displayTime = scrubTime ?? currentTime;
   const progress = duration > 0 ? Math.min(Math.max(displayTime / duration, 0), 1) : 0;
+  const playLabel = retrying ? "取消重试" : isPlaying ? "暂停" : "播放";
 
   useEffect(() => {
     setScrubTime(null);
@@ -41,8 +42,8 @@ export function TransportRail({ player, tracks, compact }: TransportRailProps) {
           className={`transport-play ${buffering ? "is-buffering" : ""}`}
           onClick={player.toggle}
           disabled={!canUseTransport}
-          aria-label={isPlaying ? "暂停" : "播放"}
-          title={isPlaying ? "暂停" : "播放"}
+          aria-label={playLabel}
+          title={playLabel}
         >
           {buffering ? <span className="mini-spinner" aria-hidden="true" /> : isPlaying ? <PauseIcon /> : <PlayIcon />}
         </button>

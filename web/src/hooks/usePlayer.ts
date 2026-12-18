@@ -83,6 +83,7 @@ export interface Player {
   currentIndex: number;
   isPlaying: boolean;
   buffering: boolean;
+  retrying: boolean;
   currentTime: number;
   duration: number;
   getCurrentTime: () => number;
@@ -114,6 +115,7 @@ export function usePlayer(
   const [previousTrack, setPreviousTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [buffering, setBuffering] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -137,11 +139,28 @@ export function usePlayer(
   const seekingRef = useRef(false);
   const requestRef = useRef(0);
   const currentSrcRef = useRef("");
+  const wantsPlayRef = useRef(false);
   const loadGuardRef = useRef(0);
+  const bufferGuardRef = useRef(0);
   const retryRef = useRef({ attempts: 0, timer: 0, handling: false, resumeAt: 0 });
   const retryingRef = useRef(false);
   const reportedPlayRef = useRef("");
   const handleFailureRef = useRef<(generation: number, kind: FailureKind) => void>(() => undefined);
+
+  const syncTransport = useCallback(() => {
+    const usable = audio.error === null && !audio.ended;
+    const wantsPlay = wantsPlayRef.current;
+    const isRetrying = retryingRef.current;
+    setIsPlaying(wantsPlay && !audio.paused && !isRetrying && usable);
+    setBuffering(
+      isRetrying ||
+        (wantsPlay &&
+          !audio.paused &&
+          usable &&
+          audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA),
+    );
+    setRetrying(isRetrying);
+  }, [audio]);
 
   useEffect(() => {
     tracksRef.current = tracks;
@@ -344,6 +363,18 @@ export function usePlayer(
     }
   }, []);
 
+  const clearBufferGuard = useCallback(() => {
+    if (bufferGuardRef.current) {
+      window.clearTimeout(bufferGuardRef.current);
+      bufferGuardRef.current = 0;
+    }
+  }, []);
+
+  const clearStallGuards = useCallback(() => {
+    clearLoadGuard();
+    clearBufferGuard();
+  }, [clearBufferGuard, clearLoadGuard]);
+
   const cancelRetry = useCallback(() => {
     if (retryRef.current.timer) {
       window.clearTimeout(retryRef.current.timer);
@@ -361,13 +392,73 @@ export function usePlayer(
         if (generation !== requestRef.current) {
           return;
         }
-        if (audio.readyState >= HTMLMediaElement.HAVE_METADATA || !audio.paused) {
+        if (
+          !wantsPlayRef.current ||
+          audio.paused ||
+          audio.error !== null ||
+          audio.readyState >= HTMLMediaElement.HAVE_METADATA
+        ) {
           return;
         }
         handleFailureRef.current(generation, "network");
       }, LOAD_STALL_MS);
     },
     [audio, clearLoadGuard],
+  );
+
+  const armBufferGuard = useCallback(
+    (generation: number) => {
+      clearBufferGuard();
+      bufferGuardRef.current = window.setTimeout(() => {
+        bufferGuardRef.current = 0;
+        if (generation !== requestRef.current) {
+          return;
+        }
+        if (
+          !wantsPlayRef.current ||
+          audio.paused ||
+          retryingRef.current ||
+          audio.error !== null ||
+          audio.ended ||
+          audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+        ) {
+          return;
+        }
+        handleFailureRef.current(generation, "network");
+      }, LOAD_STALL_MS);
+    },
+    [audio, clearBufferGuard],
+  );
+
+  const armPlaybackGuard = useCallback(
+    (generation: number) => {
+      if (
+        !wantsPlayRef.current ||
+        audio.paused ||
+        retryingRef.current ||
+        audio.error !== null ||
+        audio.ended
+      ) {
+        return;
+      }
+      if (audio.readyState < HTMLMediaElement.HAVE_METADATA) {
+        clearBufferGuard();
+        armLoadGuard(generation);
+      } else if (audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        clearLoadGuard();
+        armBufferGuard(generation);
+      } else {
+        clearStallGuards();
+      }
+    },
+    [
+      armBufferGuard,
+      armLoadGuard,
+      audio,
+      clearBufferGuard,
+      clearLoadGuard,
+      clearStallGuards,
+    ],
   );
 
   const startPlayback = useCallback(
@@ -392,20 +483,20 @@ export function usePlayer(
       if (generation !== requestRef.current) {
         return;
       }
-      clearLoadGuard();
+      clearStallGuards();
       const retry = retryRef.current;
       if (kind === "autoplay") {
         cancelRetry();
+        wantsPlayRef.current = false;
         setError("浏览器阻止了自动播放，请再次点击播放按钮");
-        setIsPlaying(false);
-        setBuffering(false);
+        syncTransport();
         return;
       }
       if (kind === "decode") {
         cancelRetry();
+        wantsPlayRef.current = false;
         setError("音频解码失败");
-        setIsPlaying(false);
-        setBuffering(false);
+        syncTransport();
         return;
       }
       if (retry.handling) {
@@ -413,13 +504,17 @@ export function usePlayer(
       }
       if (kind === "unsupported" || retry.attempts >= MAX_RETRIES) {
         cancelRetry();
+        wantsPlayRef.current = false;
         setError(
           kind === "unsupported"
             ? "音频加载失败：音频格式不受支持"
             : "音频加载失败：未获取到可播放的音频数据",
         );
-        setIsPlaying(false);
-        setBuffering(false);
+        syncTransport();
+        return;
+      }
+      if (!wantsPlayRef.current) {
+        syncTransport();
         return;
       }
       retry.handling = true;
@@ -428,13 +523,16 @@ export function usePlayer(
       retry.resumeAt = Number.isFinite(audio.currentTime) && audio.currentTime > 0.5 ? audio.currentTime : 0;
       const attempt = retry.attempts;
       setError(`音频加载失败，正在重试（${attempt}/${MAX_RETRIES}）…`);
-      setBuffering(true);
-      setIsPlaying(false);
+      syncTransport();
       retry.timer = window.setTimeout(() => {
         retry.timer = 0;
         retry.handling = false;
         if (generation !== requestRef.current) {
+          return;
+        }
+        if (!wantsPlayRef.current) {
           retryingRef.current = false;
+          syncTransport();
           return;
         }
         const resumeAt = retry.resumeAt;
@@ -453,18 +551,42 @@ export function usePlayer(
         }
         audio.pause();
         audio.load();
-        setBuffering(true);
+        retryingRef.current = false;
         void ensureAudioGraph();
-        armLoadGuard(generation);
         startPlayback(generation);
+        syncTransport();
+        armPlaybackGuard(generation);
       }, 1000 * attempt);
     },
-    [armLoadGuard, audio, cancelRetry, clearLoadGuard, ensureAudioGraph, startPlayback],
+    [
+      armPlaybackGuard,
+      audio,
+      cancelRetry,
+      clearStallGuards,
+      ensureAudioGraph,
+      startPlayback,
+      syncTransport,
+    ],
   );
 
   useEffect(() => {
     handleFailureRef.current = handleFailure;
   }, [handleFailure]);
+
+  const pausePlayback = useCallback(
+    (clearError = false) => {
+      const hadRetry = retryRef.current.attempts > 0;
+      cancelRetry();
+      wantsPlayRef.current = false;
+      clearStallGuards();
+      audio.pause();
+      if (clearError || hadRetry) {
+        setError(null);
+      }
+      syncTransport();
+    },
+    [audio, cancelRetry, clearStallGuards, syncTransport],
+  );
 
   const playTrack = useCallback(
     (index: number, autoplay = true) => {
@@ -481,7 +603,7 @@ export function usePlayer(
       requestRef.current = generation;
       cancelRetry();
       retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
-      clearLoadGuard();
+      clearStallGuards();
       const priorTrack =
         currentIndexRef.current >= 0 ? list[currentIndexRef.current] ?? null : null;
       if (priorTrack && priorTrack.id !== track.id) {
@@ -493,22 +615,33 @@ export function usePlayer(
       setCurrentTime(0);
       setDuration(0);
       setError(null);
-      setBuffering(autoplay);
       const source = audioURL(track);
       currentSrcRef.current = source;
+      wantsPlayRef.current = autoplay;
       audio.pause();
       audio.src = source;
       audio.load();
       if (autoplay) {
         void ensureAudioGraph();
-        armLoadGuard(generation);
         startPlayback(generation);
+        syncTransport();
+        armPlaybackGuard(generation);
+      } else {
+        syncTransport();
       }
     },
-    [armLoadGuard, audio, cancelRetry, clearLoadGuard, ensureAudioGraph, startPlayback],
+    [
+      armPlaybackGuard,
+      audio,
+      cancelRetry,
+      clearStallGuards,
+      ensureAudioGraph,
+      startPlayback,
+      syncTransport,
+    ],
   );
 
-  const toggle = useCallback(() => {
+  const resumePlayback = useCallback(() => {
     const list = tracksRef.current;
     if (list.length === 0) {
       return;
@@ -518,18 +651,46 @@ export function usePlayer(
       playTrack(playlist.length > 0 ? playlist[0] : 0, true);
       return;
     }
-    if (audio.paused) {
-      const generation = requestRef.current;
-      cancelRetry();
-      retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
-      setError(null);
-      void ensureAudioGraph();
-      armLoadGuard(generation);
-      startPlayback(generation);
-    } else {
+    const generation = requestRef.current;
+    cancelRetry();
+    clearStallGuards();
+    retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
+    setError(null);
+    wantsPlayRef.current = true;
+    if (audio.error !== null) {
       audio.pause();
+      audio.load();
     }
-  }, [armLoadGuard, audio, cancelRetry, ensureAudioGraph, playTrack, startPlayback]);
+    void ensureAudioGraph();
+    startPlayback(generation);
+    syncTransport();
+    armPlaybackGuard(generation);
+  }, [
+    armPlaybackGuard,
+    audio,
+    cancelRetry,
+    clearStallGuards,
+    ensureAudioGraph,
+    playTrack,
+    startPlayback,
+    syncTransport,
+  ]);
+
+  const toggle = useCallback(() => {
+    const list = tracksRef.current;
+    if (list.length === 0) {
+      return;
+    }
+    if (retryingRef.current) {
+      pausePlayback(true);
+      return;
+    }
+    if (currentIndexRef.current < 0 || audio.paused) {
+      resumePlayback();
+    } else {
+      pausePlayback();
+    }
+  }, [audio, pausePlayback, resumePlayback]);
 
   const queueFor = useCallback((index: number) => {
     return queueForIndex(index, playlistRef.current, allIndicesRef.current);
@@ -599,38 +760,45 @@ export function usePlayer(
 
   const clearError = useCallback(() => setError(null), []);
   const getCurrentTime = useCallback(() => audio.currentTime || 0, [audio]);
+  const isCurrentSource = useCallback(
+    () => !currentSrcRef.current || !audio.currentSrc || audio.currentSrc === currentSrcRef.current,
+    [audio],
+  );
 
   useEffect(() => {
     const onPlay = () => {
-      setIsPlaying(true);
-      setBuffering(false);
-      clearLoadGuard();
+      syncTransport();
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.playbackState = "playing";
+        navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
       }
       if (contextRef.current?.state === "suspended") {
         void contextRef.current.resume().catch(() => undefined);
       }
     };
     const onPause = () => {
-      setIsPlaying(false);
-      if (!retryingRef.current) {
-        setBuffering(false);
-        clearLoadGuard();
+      if (audio.paused && !retryingRef.current) {
+        clearStallGuards();
       }
+      syncTransport();
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.playbackState = "paused";
+        navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
       }
     };
     const onPlaying = () => {
-      if (currentSrcRef.current && audio.currentSrc && audio.currentSrc !== currentSrcRef.current) {
+      syncTransport();
+      if (
+        !wantsPlayRef.current ||
+        audio.paused ||
+        audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
+        !isCurrentSource()
+      ) {
         return;
       }
-      clearLoadGuard();
       retryRef.current.attempts = 0;
       retryingRef.current = false;
-      setBuffering(false);
       setError(null);
+      syncTransport();
+      armPlaybackGuard(requestRef.current);
       const track = tracksRef.current[currentIndexRef.current];
       if (track && reportedPlayRef.current !== track.id) {
         reportedPlayRef.current = track.id;
@@ -638,21 +806,17 @@ export function usePlayer(
       }
       void ensureAudioGraph(true);
     };
-    const onWaiting = () => {
-      setBuffering(true);
-      if (!audio.paused && audio.readyState < HTMLMediaElement.HAVE_METADATA) {
-        armLoadGuard(requestRef.current);
-      }
-    };
-    const onProgress = () => {
-      if (!audio.paused && audio.readyState < HTMLMediaElement.HAVE_METADATA) {
-        armLoadGuard(requestRef.current);
+    const onDataEvent = () => {
+      syncTransport();
+      if (wantsPlayRef.current && !audio.paused && !retryingRef.current) {
+        armPlaybackGuard(requestRef.current);
       }
     };
     const onTimeUpdate = () => {
       if (!seekingRef.current) {
         setCurrentTime(audio.currentTime || 0);
       }
+      syncTransport();
     };
     const onDurationChange = () => {
       setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
@@ -660,20 +824,38 @@ export function usePlayer(
     const onLoadedMetadata = () => {
       clearLoadGuard();
       onDurationChange();
+      onDataEvent();
     };
-    const onReady = () => clearLoadGuard();
-    const onEnded = () => {
+    const onLoadedData = () => {
       clearLoadGuard();
+      onDataEvent();
+    };
+    const onReady = () => {
+      syncTransport();
+      armPlaybackGuard(requestRef.current);
+    };
+    const onEnded = () => {
+      if (!audio.ended || !isCurrentSource()) {
+        syncTransport();
+        return;
+      }
+      clearStallGuards();
+      const before = requestRef.current;
       next();
+      if (requestRef.current === before) {
+        wantsPlayRef.current = false;
+        syncTransport();
+      }
     };
     const onError = () => {
-      if (currentSrcRef.current && audio.currentSrc && audio.currentSrc !== currentSrcRef.current) {
+      if (!isCurrentSource()) {
+        syncTransport();
         return;
       }
       console.error("audio element error", audio.error);
       const kind = classifyMediaError(audio);
       if (!kind) {
-        setBuffering(false);
+        syncTransport();
         return;
       }
       handleFailureRef.current(requestRef.current, kind);
@@ -682,14 +864,20 @@ export function usePlayer(
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("playing", onPlaying);
-    audio.addEventListener("waiting", onWaiting);
-    audio.addEventListener("stalled", onWaiting);
-    audio.addEventListener("progress", onProgress);
+    audio.addEventListener("waiting", onDataEvent);
+    audio.addEventListener("stalled", onDataEvent);
+    audio.addEventListener("progress", onDataEvent);
+    audio.addEventListener("suspend", onDataEvent);
+    audio.addEventListener("abort", onDataEvent);
+    audio.addEventListener("emptied", onDataEvent);
+    audio.addEventListener("seeking", onDataEvent);
+    audio.addEventListener("seeked", onDataEvent);
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("durationchange", onDurationChange);
     audio.addEventListener("loadedmetadata", onLoadedMetadata);
-    audio.addEventListener("loadeddata", onReady);
+    audio.addEventListener("loadeddata", onLoadedData);
     audio.addEventListener("canplay", onReady);
+    audio.addEventListener("canplaythrough", onReady);
     audio.addEventListener("ended", onEnded);
     audio.addEventListener("error", onError);
 
@@ -697,26 +885,46 @@ export function usePlayer(
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("playing", onPlaying);
-      audio.removeEventListener("waiting", onWaiting);
-      audio.removeEventListener("stalled", onWaiting);
-      audio.removeEventListener("progress", onProgress);
+      audio.removeEventListener("waiting", onDataEvent);
+      audio.removeEventListener("stalled", onDataEvent);
+      audio.removeEventListener("progress", onDataEvent);
+      audio.removeEventListener("suspend", onDataEvent);
+      audio.removeEventListener("abort", onDataEvent);
+      audio.removeEventListener("emptied", onDataEvent);
+      audio.removeEventListener("seeking", onDataEvent);
+      audio.removeEventListener("seeked", onDataEvent);
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("durationchange", onDurationChange);
       audio.removeEventListener("loadedmetadata", onLoadedMetadata);
-      audio.removeEventListener("loadeddata", onReady);
+      audio.removeEventListener("loadeddata", onLoadedData);
       audio.removeEventListener("canplay", onReady);
+      audio.removeEventListener("canplaythrough", onReady);
       audio.removeEventListener("ended", onEnded);
       audio.removeEventListener("error", onError);
     };
-  }, [armLoadGuard, audio, clearLoadGuard, ensureAudioGraph, next]);
+  }, [
+    armPlaybackGuard,
+    audio,
+    clearLoadGuard,
+    clearStallGuards,
+    ensureAudioGraph,
+    isCurrentSource,
+    next,
+    syncTransport,
+  ]);
 
   useEffect(() => {
     if (!("mediaSession" in navigator)) {
       return;
     }
     const handlers: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
-      ["play", () => toggle()],
-      ["pause", () => audio.pause()],
+      ["play", () => {
+        if (retryingRef.current || !audio.paused) {
+          return;
+        }
+        resumePlayback();
+      }],
+      ["pause", () => pausePlayback()],
       ["previoustrack", () => previous()],
       ["nexttrack", () => next()],
       ["seekbackward", (details) => seek(audio.currentTime - (details.seekOffset || 10))],
@@ -739,7 +947,7 @@ export function usePlayer(
         } catch {}
       }
     };
-  }, [audio, next, previous, seek, toggle]);
+  }, [audio, next, pausePlayback, previous, resumePlayback, seek]);
 
   const currentTrack = currentIndex >= 0 ? tracks[currentIndex] ?? null : null;
   const coverArtworkURL = useCoverObjectURL(currentTrack, "large");
@@ -774,7 +982,8 @@ export function usePlayer(
   useEffect(() => {
     return () => {
       cancelRetry();
-      clearLoadGuard();
+      clearStallGuards();
+      wantsPlayRef.current = false;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -790,7 +999,7 @@ export function usePlayer(
         void contextRef.current.close().catch(() => undefined);
       }
     };
-  }, [audio, cancelRetry, clearLoadGuard]);
+  }, [audio, cancelRetry, clearStallGuards]);
 
   return {
     currentTrack,
@@ -798,6 +1007,7 @@ export function usePlayer(
     currentIndex,
     isPlaying,
     buffering,
+    retrying,
     currentTime,
     duration,
     getCurrentTime,
