@@ -19,6 +19,8 @@ interface LyricsViewProps {
   currentTime: number;
   duration: number;
   isPlaying: boolean;
+  buffering: boolean;
+  retrying: boolean;
   getCurrentTime: () => number;
   onSeek: (seconds: number) => void;
 }
@@ -35,6 +37,8 @@ export function LyricsView({
   currentTime,
   duration,
   isPlaying,
+  buffering,
+  retrying,
   getCurrentTime,
   onSeek,
 }: LyricsViewProps) {
@@ -259,7 +263,7 @@ export function LyricsView({
 
   const synced = Boolean(visibleLyrics.document?.synced);
   const hasLines = Boolean(visibleLyrics.document && visibleLyrics.document.lines.length > 0);
-  const playbackLabel = isPlaying ? "PLAYING" : "PAUSED";
+  const playbackLabel = retrying ? "RETRYING" : buffering ? "LOADING" : isPlaying ? "PLAYING" : "PAUSED";
 
   return (
     <section

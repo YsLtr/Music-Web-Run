@@ -18,7 +18,8 @@ export function TransportRail({ player, tracks, compact }: TransportRailProps) {
   const canSkip = tracks.length > 1;
   const displayTime = scrubTime ?? currentTime;
   const progress = duration > 0 ? Math.min(Math.max(displayTime / duration, 0), 1) : 0;
-  const playLabel = retrying ? "取消重试" : isPlaying ? "暂停" : "播放";
+  const playLabel = retrying ? "取消重试" : buffering ? "暂停" : isPlaying ? "暂停" : "播放";
+  const playbackLabel = retrying ? "RETRYING" : buffering ? "LOADING" : isPlaying ? "PLAYING" : "PAUSED";
 
   useEffect(() => {
     setScrubTime(null);
@@ -84,7 +85,7 @@ export function TransportRail({ player, tracks, compact }: TransportRailProps) {
       <div className="rail-now">
         {currentTrack ? (
           <>
-            <span className="rail-now-kicker">{isPlaying ? "PLAYING" : "PAUSED"}</span>
+            <span className="rail-now-kicker">{playbackLabel}</span>
             <strong title={currentTrack.title}>{currentTrack.title}</strong>
             <span title={currentTrack.artist || "未知艺术家"}>{currentTrack.artist || "未知艺术家"}</span>
           </>

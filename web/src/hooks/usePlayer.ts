@@ -81,7 +81,9 @@ export interface Player {
   currentTrack: Track | null;
   previousTrack: Track | null;
   currentIndex: number;
+  /** True only while the media element reports that playback is actually running. */
   isPlaying: boolean;
+  /** True while playback is requested but has not actually started/resumed. */
   buffering: boolean;
   retrying: boolean;
   currentTime: number;
@@ -139,7 +141,8 @@ export function usePlayer(
   const seekingRef = useRef(false);
   const requestRef = useRef(0);
   const currentSrcRef = useRef("");
-  const wantsPlayRef = useRef(false);
+  const playRequestedRef = useRef(false);
+  const playingRef = useRef(false);
   const loadGuardRef = useRef(0);
   const bufferGuardRef = useRef(0);
   const retryRef = useRef({ attempts: 0, timer: 0, handling: false, resumeAt: 0 });
@@ -148,19 +151,21 @@ export function usePlayer(
   const handleFailureRef = useRef<(generation: number, kind: FailureKind) => void>(() => undefined);
 
   const syncTransport = useCallback(() => {
-    const usable = audio.error === null && !audio.ended;
-    const wantsPlay = wantsPlayRef.current;
-    const isRetrying = retryingRef.current;
-    setIsPlaying(wantsPlay && !audio.paused && !isRetrying && usable);
-    setBuffering(
-      isRetrying ||
-        (wantsPlay &&
-          !audio.paused &&
-          usable &&
-          audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA),
-    );
-    setRetrying(isRetrying);
-  }, [audio]);
+    setIsPlaying(playingRef.current);
+    setBuffering(playRequestedRef.current && !playingRef.current);
+    setRetrying(retryingRef.current);
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.playbackState = playRequestedRef.current ? "playing" : "paused";
+    }
+  }, []);
+
+  const setActualPlaying = useCallback(
+    (playing: boolean) => {
+      playingRef.current = playing;
+      syncTransport();
+    },
+    [syncTransport],
+  );
 
   useEffect(() => {
     tracksRef.current = tracks;
@@ -393,8 +398,8 @@ export function usePlayer(
           return;
         }
         if (
-          !wantsPlayRef.current ||
-          audio.paused ||
+          !playRequestedRef.current ||
+          playingRef.current ||
           audio.error !== null ||
           audio.readyState >= HTMLMediaElement.HAVE_METADATA
         ) {
@@ -415,8 +420,8 @@ export function usePlayer(
           return;
         }
         if (
-          !wantsPlayRef.current ||
-          audio.paused ||
+          !playRequestedRef.current ||
+          playingRef.current ||
           retryingRef.current ||
           audio.error !== null ||
           audio.ended ||
@@ -432,9 +437,12 @@ export function usePlayer(
 
   const armPlaybackGuard = useCallback(
     (generation: number) => {
+      if (playingRef.current) {
+        clearStallGuards();
+        return;
+      }
       if (
-        !wantsPlayRef.current ||
-        audio.paused ||
+        !playRequestedRef.current ||
         retryingRef.current ||
         audio.error !== null ||
         audio.ended
@@ -463,7 +471,16 @@ export function usePlayer(
 
   const startPlayback = useCallback(
     (generation: number) => {
-      const promise = audio.play();
+      playRequestedRef.current = true;
+      syncTransport();
+      let promise: Promise<void> | undefined;
+      try {
+        promise = audio.play();
+      } catch (playError: unknown) {
+        console.error("playback failed", playError);
+        handleFailureRef.current(generation, classifyPlayError(playError, audio));
+        return;
+      }
       if (!promise) {
         return;
       }
@@ -475,7 +492,7 @@ export function usePlayer(
         handleFailureRef.current(generation, classifyPlayError(playError, audio));
       });
     },
-    [audio],
+    [audio, syncTransport],
   );
 
   const handleFailure = useCallback(
@@ -484,17 +501,18 @@ export function usePlayer(
         return;
       }
       clearStallGuards();
+      setActualPlaying(false);
       const retry = retryRef.current;
       if (kind === "autoplay") {
         cancelRetry();
-        wantsPlayRef.current = false;
+        playRequestedRef.current = false;
         setError("浏览器阻止了自动播放，请再次点击播放按钮");
         syncTransport();
         return;
       }
       if (kind === "decode") {
         cancelRetry();
-        wantsPlayRef.current = false;
+        playRequestedRef.current = false;
         setError("音频解码失败");
         syncTransport();
         return;
@@ -504,7 +522,7 @@ export function usePlayer(
       }
       if (kind === "unsupported" || retry.attempts >= MAX_RETRIES) {
         cancelRetry();
-        wantsPlayRef.current = false;
+        playRequestedRef.current = false;
         setError(
           kind === "unsupported"
             ? "音频加载失败：音频格式不受支持"
@@ -513,7 +531,7 @@ export function usePlayer(
         syncTransport();
         return;
       }
-      if (!wantsPlayRef.current) {
+      if (!playRequestedRef.current) {
         syncTransport();
         return;
       }
@@ -530,7 +548,7 @@ export function usePlayer(
         if (generation !== requestRef.current) {
           return;
         }
-        if (!wantsPlayRef.current) {
+        if (!playRequestedRef.current) {
           retryingRef.current = false;
           syncTransport();
           return;
@@ -554,7 +572,6 @@ export function usePlayer(
         retryingRef.current = false;
         void ensureAudioGraph();
         startPlayback(generation);
-        syncTransport();
         armPlaybackGuard(generation);
       }, 1000 * attempt);
     },
@@ -564,6 +581,7 @@ export function usePlayer(
       cancelRetry,
       clearStallGuards,
       ensureAudioGraph,
+      setActualPlaying,
       startPlayback,
       syncTransport,
     ],
@@ -577,15 +595,16 @@ export function usePlayer(
     (clearError = false) => {
       const hadRetry = retryRef.current.attempts > 0;
       cancelRetry();
-      wantsPlayRef.current = false;
+      playRequestedRef.current = false;
       clearStallGuards();
       audio.pause();
+      setActualPlaying(false);
       if (clearError || hadRetry) {
         setError(null);
       }
       syncTransport();
     },
-    [audio, cancelRetry, clearStallGuards, syncTransport],
+    [audio, cancelRetry, clearStallGuards, setActualPlaying, syncTransport],
   );
 
   const playTrack = useCallback(
@@ -617,17 +636,15 @@ export function usePlayer(
       setError(null);
       const source = audioURL(track);
       currentSrcRef.current = source;
-      wantsPlayRef.current = autoplay;
+      playRequestedRef.current = autoplay;
+      setActualPlaying(false);
       audio.pause();
       audio.src = source;
       audio.load();
       if (autoplay) {
         void ensureAudioGraph();
         startPlayback(generation);
-        syncTransport();
         armPlaybackGuard(generation);
-      } else {
-        syncTransport();
       }
     },
     [
@@ -636,8 +653,8 @@ export function usePlayer(
       cancelRetry,
       clearStallGuards,
       ensureAudioGraph,
+      setActualPlaying,
       startPlayback,
-      syncTransport,
     ],
   );
 
@@ -656,14 +673,12 @@ export function usePlayer(
     clearStallGuards();
     retryRef.current = { attempts: 0, timer: 0, handling: false, resumeAt: 0 };
     setError(null);
-    wantsPlayRef.current = true;
     if (audio.error !== null) {
       audio.pause();
       audio.load();
     }
     void ensureAudioGraph();
     startPlayback(generation);
-    syncTransport();
     armPlaybackGuard(generation);
   }, [
     armPlaybackGuard,
@@ -673,7 +688,6 @@ export function usePlayer(
     ensureAudioGraph,
     playTrack,
     startPlayback,
-    syncTransport,
   ]);
 
   const toggle = useCallback(() => {
@@ -685,12 +699,12 @@ export function usePlayer(
       pausePlayback(true);
       return;
     }
-    if (currentIndexRef.current < 0 || audio.paused) {
-      resumePlayback();
-    } else {
+    if (playingRef.current || playRequestedRef.current) {
       pausePlayback();
+    } else {
+      resumePlayback();
     }
-  }, [audio, pausePlayback, resumePlayback]);
+  }, [pausePlayback, resumePlayback]);
 
   const queueFor = useCallback((index: number) => {
     return queueForIndex(index, playlistRef.current, allIndicesRef.current);
@@ -767,38 +781,32 @@ export function usePlayer(
 
   useEffect(() => {
     const onPlay = () => {
-      syncTransport();
-      if ("mediaSession" in navigator) {
-        navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
-      }
       if (contextRef.current?.state === "suspended") {
         void contextRef.current.resume().catch(() => undefined);
       }
     };
     const onPause = () => {
-      if (audio.paused && !retryingRef.current) {
-        clearStallGuards();
+      if (!audio.paused) {
+        return;
       }
-      syncTransport();
-      if ("mediaSession" in navigator) {
-        navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+      const hadRetry = retryingRef.current || retryRef.current.attempts > 0;
+      cancelRetry();
+      playRequestedRef.current = false;
+      clearStallGuards();
+      setActualPlaying(false);
+      if (hadRetry) {
+        setError(null);
       }
     };
     const onPlaying = () => {
-      syncTransport();
-      if (
-        !wantsPlayRef.current ||
-        audio.paused ||
-        audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA ||
-        !isCurrentSource()
-      ) {
+      if (!playRequestedRef.current || !isCurrentSource() || audio.paused) {
         return;
       }
       retryRef.current.attempts = 0;
       retryingRef.current = false;
       setError(null);
-      syncTransport();
-      armPlaybackGuard(requestRef.current);
+      setActualPlaying(true);
+      clearStallGuards();
       const track = tracksRef.current[currentIndexRef.current];
       if (track && reportedPlayRef.current !== track.id) {
         reportedPlayRef.current = track.id;
@@ -806,9 +814,17 @@ export function usePlayer(
       }
       void ensureAudioGraph(true);
     };
+    const onWaiting = () => {
+      if (!isCurrentSource()) {
+        return;
+      }
+      setActualPlaying(false);
+      if (playRequestedRef.current && !retryingRef.current) {
+        armPlaybackGuard(requestRef.current);
+      }
+    };
     const onDataEvent = () => {
-      syncTransport();
-      if (wantsPlayRef.current && !audio.paused && !retryingRef.current) {
+      if (playRequestedRef.current && !retryingRef.current) {
         armPlaybackGuard(requestRef.current);
       }
     };
@@ -816,7 +832,6 @@ export function usePlayer(
       if (!seekingRef.current) {
         setCurrentTime(audio.currentTime || 0);
       }
-      syncTransport();
     };
     const onDurationChange = () => {
       setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
@@ -831,31 +846,29 @@ export function usePlayer(
       onDataEvent();
     };
     const onReady = () => {
-      syncTransport();
       armPlaybackGuard(requestRef.current);
     };
     const onEnded = () => {
       if (!audio.ended || !isCurrentSource()) {
-        syncTransport();
         return;
       }
       clearStallGuards();
+      setActualPlaying(false);
       const before = requestRef.current;
       next();
       if (requestRef.current === before) {
-        wantsPlayRef.current = false;
+        playRequestedRef.current = false;
         syncTransport();
       }
     };
     const onError = () => {
       if (!isCurrentSource()) {
-        syncTransport();
         return;
       }
       console.error("audio element error", audio.error);
+      setActualPlaying(false);
       const kind = classifyMediaError(audio);
       if (!kind) {
-        syncTransport();
         return;
       }
       handleFailureRef.current(requestRef.current, kind);
@@ -864,7 +877,7 @@ export function usePlayer(
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     audio.addEventListener("playing", onPlaying);
-    audio.addEventListener("waiting", onDataEvent);
+    audio.addEventListener("waiting", onWaiting);
     audio.addEventListener("stalled", onDataEvent);
     audio.addEventListener("progress", onDataEvent);
     audio.addEventListener("suspend", onDataEvent);
@@ -885,7 +898,7 @@ export function usePlayer(
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);
       audio.removeEventListener("playing", onPlaying);
-      audio.removeEventListener("waiting", onDataEvent);
+      audio.removeEventListener("waiting", onWaiting);
       audio.removeEventListener("stalled", onDataEvent);
       audio.removeEventListener("progress", onDataEvent);
       audio.removeEventListener("suspend", onDataEvent);
@@ -905,11 +918,13 @@ export function usePlayer(
   }, [
     armPlaybackGuard,
     audio,
+    cancelRetry,
     clearLoadGuard,
     clearStallGuards,
     ensureAudioGraph,
     isCurrentSource,
     next,
+    setActualPlaying,
     syncTransport,
   ]);
 
@@ -919,10 +934,12 @@ export function usePlayer(
     }
     const handlers: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
       ["play", () => {
-        if (retryingRef.current || !audio.paused) {
+        if (playingRef.current) {
           return;
         }
-        resumePlayback();
+        if (retryingRef.current || !playRequestedRef.current) {
+          resumePlayback();
+        }
       }],
       ["pause", () => pausePlayback()],
       ["previoustrack", () => previous()],
@@ -983,7 +1000,8 @@ export function usePlayer(
     return () => {
       cancelRetry();
       clearStallGuards();
-      wantsPlayRef.current = false;
+      playRequestedRef.current = false;
+      playingRef.current = false;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();

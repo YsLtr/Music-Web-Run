@@ -350,6 +350,8 @@ export function App() {
             currentTime={player.currentTime}
             duration={player.duration}
             isPlaying={player.isPlaying}
+            buffering={player.buffering}
+            retrying={player.retrying}
             getCurrentTime={player.getCurrentTime}
             onSeek={player.seek}
           />
@@ -358,7 +360,7 @@ export function App() {
 
       <div className="sr-only" aria-live="polite">
         {player.currentTrack
-          ? `${player.isPlaying ? "正在播放" : "已暂停"} ${player.currentTrack.title}`
+          ? `${player.retrying ? "正在重试" : player.buffering ? "正在加载" : player.isPlaying ? "正在播放" : "已暂停"} ${player.currentTrack.title}`
           : "尚未选择歌曲"}
       </div>
 
