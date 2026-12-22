@@ -19,8 +19,10 @@ interface CavaProps {
 const FLOOR_BAR_COUNT = 24;
 const ORBIT_BAR_COUNT = 32;
 const MAX_BAR_COUNT = Math.max(FLOOR_BAR_COUNT, ORBIT_BAR_COUNT);
-const TARGET_FPS = 60;
-const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
+const SIMULATION_FPS = 30;
+const SIMULATION_STEP_SECONDS = 1 / SIMULATION_FPS;
+const MAX_SIMULATION_STEPS = 4;
+const MAX_FRAME_DELTA_SECONDS = 0.25;
 const SPECTRUM_MIN_HZ = 50;
 const SPECTRUM_MAX_HZ = 10000;
 
@@ -61,6 +63,9 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const geometryRef = useRef<CavaGeometry | null>(null);
   const levelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
+  const previousLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
+  const currentLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
+  const displayLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const activityRef = useRef(0);
   const peakRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const fallRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
@@ -75,7 +80,7 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
     if (!canvas || !geometry) {
       return;
     }
-    drawCavaCanvas(canvas, geometry, levelsRef.current, activityRef.current);
+    drawCavaCanvas(canvas, geometry, displayLevelsRef.current);
   }, []);
 
   useLayoutEffect(() => {
@@ -101,6 +106,9 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
 
       if (lastBarCount !== geometry.barCount) {
         levelsRef.current.fill(0);
+        previousLevelsRef.current.fill(0);
+        currentLevelsRef.current.fill(0);
+        displayLevelsRef.current.fill(0);
         lastBarCount = geometry.barCount;
       }
       paint();
@@ -150,11 +158,15 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
     const targets = new Float32Array(MAX_BAR_COUNT);
     let frame = 0;
     let lastFrame = performance.now();
+    let accumulator = 0;
     let cancelled = false;
+    previousLevelsRef.current.set(currentLevelsRef.current);
+    displayLevelsRef.current.set(currentLevelsRef.current);
 
-    const draw = (now: number) => {
+    const simulate = () => {
       const levels = levelsRef.current;
-      const deltaSeconds = clamp((now - lastFrame) / 1000, 1 / 240, 0.1);
+      const deltaSeconds = SIMULATION_STEP_SECONDS;
+      previousLevelsRef.current.set(currentLevelsRef.current);
       const activityTarget = playing ? 1 : 0;
       const activitySeconds =
         activityTarget > activityRef.current
@@ -286,24 +298,69 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
         }
       }
 
-      paint();
+      const currentLevels = currentLevelsRef.current;
+      for (let index = 0; index < barCount; index += 1) {
+        currentLevels[index] = clamp(levels[index], 0, 1) * activityRef.current;
+      }
+    };
+
+    const interpolateLevels = (alpha: number) => {
+      const previous = previousLevelsRef.current;
+      const current = currentLevelsRef.current;
+      const display = displayLevelsRef.current;
+      for (let index = 0; index < barCount; index += 1) {
+        display[index] = previous[index] + (current[index] - previous[index]) * alpha;
+      }
     };
 
     const hasLevels = () =>
       activityRef.current > 0.001 ||
       levelsRef.current.some((level) => level > 0.001);
-    const shouldAnimate = !reducedMotion && (playing || hasLevels());
+    const hasPendingLevels = () => {
+      const previous = previousLevelsRef.current;
+      const current = currentLevelsRef.current;
+      for (let index = 0; index < barCount; index += 1) {
+        if (previous[index] > 0.0005 || current[index] > 0.0005) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const shouldRun = () => playing || hasLevels() || hasPendingLevels();
+    const shouldAnimate = !reducedMotion && shouldRun();
 
     const loop = (now: number) => {
       frame = 0;
       if (cancelled || !isVisualActivityActive()) {
         return;
       }
-      if (now - lastFrame >= FRAME_INTERVAL_MS - 1) {
-        draw(now);
-        lastFrame = now;
+      const elapsed = clamp(
+        (now - lastFrame) / 1000,
+        0,
+        MAX_FRAME_DELTA_SECONDS,
+      );
+      lastFrame = now;
+      accumulator += elapsed;
+
+      let steps = 0;
+      while (
+        accumulator >= SIMULATION_STEP_SECONDS &&
+        steps < MAX_SIMULATION_STEPS
+      ) {
+        simulate();
+        accumulator -= SIMULATION_STEP_SECONDS;
+        steps += 1;
       }
-      if (isVisualActivityActive() && (playing || hasLevels())) {
+      if (accumulator >= SIMULATION_STEP_SECONDS) {
+        accumulator = 0;
+      }
+
+      interpolateLevels(
+        clamp(accumulator / SIMULATION_STEP_SECONDS, 0, 1),
+      );
+      paint();
+
+      if (isVisualActivityActive() && shouldRun()) {
         frame = window.requestAnimationFrame(loop);
       }
     };
@@ -312,11 +369,14 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       if (cancelled || reducedMotion || !isVisualActivityActive()) {
         return;
       }
-      if (!playing && !hasLevels()) {
+      if (!shouldRun()) {
         return;
       }
       // Do not replay the hidden interval through the smoothing filters.
       lastFrame = performance.now();
+      accumulator = 0;
+      previousLevelsRef.current.set(currentLevelsRef.current);
+      displayLevelsRef.current.set(currentLevelsRef.current);
       if (!frame) {
         frame = window.requestAnimationFrame(loop);
       }

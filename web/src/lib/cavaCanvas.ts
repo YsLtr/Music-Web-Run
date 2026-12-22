@@ -133,7 +133,6 @@ export function drawCavaCanvas(
   canvas: HTMLCanvasElement,
   geometry: CavaGeometry,
   levels: Float32Array,
-  activity: number,
 ): void {
   const context = canvas.getContext("2d");
   if (!context || geometry.cssWidth <= 0 || geometry.cssHeight <= 0) {
@@ -147,7 +146,7 @@ export function drawCavaCanvas(
   if (geometry.kind === "orbit") {
     context.fillStyle = ORBIT_FILL;
     for (let index = 0; index < geometry.barCount; index += 1) {
-      const level = clamp(levels[index] ?? 0, 0, 1) * activity;
+      const level = clamp(levels[index] ?? 0, 0, 1);
       if (level <= 0.0005) {
         continue;
       }
@@ -173,7 +172,7 @@ export function drawCavaCanvas(
   context.translate(-geometry.pivotX, -geometry.pivotY);
   context.beginPath();
   for (let index = 0; index < geometry.barCount; index += 1) {
-    const level = clamp(levels[index] ?? 0, 0, 1) * activity;
+    const level = clamp(levels[index] ?? 0, 0, 1);
     if (level <= 0.0005) {
       continue;
     }
