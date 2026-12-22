@@ -8,7 +8,7 @@ function computeActive(): boolean {
   if (typeof document === "undefined") {
     return true;
   }
-  return pageShown && document.visibilityState === "visible" && document.hasFocus();
+  return pageShown && document.visibilityState === "visible";
 }
 
 function sync(): void {
@@ -48,8 +48,10 @@ export function subscribeVisualActivity(listener: (active: boolean) => void): ()
 }
 
 /**
- * Visuals keep running only while the page is visible and the window has focus.
- * Audio playback is deliberately untouched; this gate only drives rendering.
+ * Visuals keep running only while the browser reports the page as visible.
+ * Window focus is intentionally not considered: a visible page keeps animating
+ * even when another window has focus. Audio playback is deliberately untouched;
+ * this gate only drives rendering.
  */
 export function initVisualActivity(): void {
   if (initialized || typeof window === "undefined" || typeof document === "undefined") {
@@ -59,8 +61,6 @@ export function initVisualActivity(): void {
   active = computeActive();
   document.documentElement.dataset.visuals = active ? "running" : "paused";
   document.addEventListener("visibilitychange", sync);
-  window.addEventListener("focus", sync);
-  window.addEventListener("blur", sync);
   window.addEventListener("pageshow", onPageShow);
   window.addEventListener("pagehide", onPageHide);
 }
