@@ -1,10 +1,15 @@
-import type { CSSProperties } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import {
+  drawCavaCanvas,
+  measureCavaGeometry,
+  type CavaGeometry,
+} from "../lib/cavaCanvas";
 
 interface CavaProps {
   analyser: AnalyserNode | null;
   playing: boolean;
   orbital: boolean;
+  portraitMobile: boolean;
 }
 
 const FLOOR_BAR_COUNT = 24;
@@ -46,18 +51,78 @@ interface CavaBand {
   tiltDb: number;
 }
 
-export function Cava({ analyser, playing, orbital }: CavaProps) {
+export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) {
   const barCount = orbital ? ORBIT_BAR_COUNT : FLOOR_BAR_COUNT;
-  const barRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const geometryRef = useRef<CavaGeometry | null>(null);
   const levelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const activityRef = useRef(0);
-  const renderedLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const peakRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const fallRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const gravityRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const agcRef = useRef(1);
   const agcPeakRef = useRef(0);
   const analyserRef = useRef<AnalyserNode | null>(null);
+
+  const paint = useCallback(() => {
+    const canvas = canvasRef.current;
+    const geometry = geometryRef.current;
+    if (!canvas || !geometry) {
+      return;
+    }
+    drawCavaCanvas(canvas, geometry, levelsRef.current, activityRef.current);
+  }, []);
+
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    const canvas = canvasRef.current;
+    if (!surface || !canvas) {
+      return;
+    }
+
+    let frame = 0;
+    let lastBarCount = geometryRef.current?.barCount ?? 0;
+    const updateGeometry = () => {
+      frame = 0;
+      const geometry = measureCavaGeometry(surface, orbital, portraitMobile);
+      geometryRef.current = geometry;
+
+      const pixelWidth = Math.max(1, Math.round(geometry.cssWidth * geometry.dpr));
+      const pixelHeight = Math.max(1, Math.round(geometry.cssHeight * geometry.dpr));
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+
+      if (lastBarCount !== geometry.barCount) {
+        levelsRef.current.fill(0);
+        lastBarCount = geometry.barCount;
+      }
+      paint();
+    };
+    const scheduleGeometry = () => {
+      if (!frame) {
+        frame = window.requestAnimationFrame(updateGeometry);
+      }
+    };
+
+    updateGeometry();
+    const observer = new ResizeObserver(scheduleGeometry);
+    observer.observe(surface);
+    if (orbital) {
+      const vinyl = surface.closest(".app-shell")?.querySelector(".vinyl-float");
+      if (vinyl) {
+        observer.observe(vinyl);
+      }
+    }
+    window.addEventListener("resize", scheduleGeometry);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", scheduleGeometry);
+    };
+  }, [orbital, paint, portraitMobile]);
 
   useEffect(() => {
     if (!analyser) {
@@ -82,11 +147,9 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
     let frame = 0;
     let lastFrame = performance.now();
     let cancelled = false;
-    renderedLevelsRef.current.fill(-1);
 
     const draw = (now: number) => {
       const levels = levelsRef.current;
-      const rendered = renderedLevelsRef.current;
       const deltaSeconds = clamp((now - lastFrame) / 1000, 1 / 240, 0.1);
       const activityTarget = playing ? 1 : 0;
       const activitySeconds =
@@ -219,18 +282,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         }
       }
 
-      for (let index = 0; index < barCount; index += 1) {
-        const bar = barRefs.current[index];
-        if (!bar) {
-          continue;
-        }
-        const shaped = clamp(levels[index], 0, 1) * activityRef.current;
-        if (Math.abs(shaped - rendered[index]) < 0.001) {
-          continue;
-        }
-        bar.style.setProperty("--cava-level", shaped.toFixed(3));
-        rendered[index] = shaped;
-      }
+      paint();
     };
 
     const hasLevels = () =>
@@ -261,36 +313,11 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [analyser, barCount, playing]);
-
-  const step = 100 / (barCount + 1);
-  const bars = Array.from({ length: barCount }, (_, index) => (
-    <span
-      key={index}
-      className="cava-spoke"
-      style={
-        {
-          "--cava-angle": `${((index + 0.5) * 360) / barCount}deg`,
-        } as CSSProperties
-      }
-    >
-      <span
-        ref={(element) => {
-          barRefs.current[index] = element;
-        }}
-        className="cava-bar"
-        style={
-          {
-            "--cava-left": `${step * (index + 0.72)}%`,
-            "--cava-width": `${step * 0.5}%`,
-          } as CSSProperties
-        }
-      />
-    </span>
-  ));
+  }, [analyser, barCount, paint, playing]);
 
   return (
     <div
+      ref={surfaceRef}
       className={`cava-surface ${playing ? "is-playing" : ""} ${orbital ? "is-orbital" : ""}`}
       data-cava-playing={playing ? "true" : "false"}
       data-cava-layout={orbital ? "orbit" : "floor"}
@@ -300,9 +327,7 @@ export function Cava({ analyser, playing, orbital }: CavaProps) {
       aria-hidden="true"
     >
       <div className="cava-stage">
-        <div className="cava-bars" key={orbital ? "orbit" : "floor"}>
-          {bars}
-        </div>
+        <canvas ref={canvasRef} className="cava-canvas" aria-hidden="true" />
       </div>
     </div>
   );

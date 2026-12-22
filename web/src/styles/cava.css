@@ -1,17 +1,12 @@
 .cava-surface {
   position: absolute;
-  bottom: -55%;
-  left: -31%;
+  inset: 0;
   z-index: 2;
-  width: 162%;
-  height: 150vh;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
   contain: layout paint style;
   mix-blend-mode: screen;
-  transform: rotate(-17deg);
-  transform-origin: 50% 100%;
 }
 
 .cava-stage {
@@ -21,95 +16,21 @@
   opacity: 0.56;
 }
 
-.cava-bars {
-  position: absolute;
-  inset: 0;
-}
-
-.cava-spoke {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.cava-bar {
-  position: absolute;
-  bottom: 0;
-  left: var(--cava-left);
-  width: var(--cava-width);
+.cava-canvas {
+  display: block;
+  width: 100%;
   height: 100%;
-  min-width: 3px;
-  border-radius: 4px 4px 1px 1px;
-  opacity: 0.62;
-  background: rgb(204 238 248 / 0.48);
-  backface-visibility: hidden;
-  transform: scaleY(var(--cava-level, 0));
-  transform-origin: 50% 100%;
-  will-change: transform;
-}
-
-.cava-surface.is-orbital {
-  --cava-orbit-inner: calc(var(--vinyl-size, 320px) / 2 + clamp(8px, 1vw, 12px));
-  --cava-ray-length: clamp(50px, min(16vh, 11vw), 190px);
-  top: var(--vinyl-stage-center-y, 50%);
-  bottom: auto;
-  left: var(--vinyl-stage-center-x, 50%);
-  width: calc(var(--cava-orbit-inner) * 2 + var(--cava-ray-length) * 2 + 48px);
-  height: calc(var(--cava-orbit-inner) * 2 + var(--cava-ray-length) * 2 + 48px);
-  transform: translate(-50%, -50%);
-  transform-origin: 50% 50%;
-  animation: cava-orbit-in 620ms var(--ease-out) both;
 }
 
 .cava-surface.is-orbital .cava-stage {
   opacity: 0.76;
-}
-
-.cava-surface.is-orbital .cava-spoke {
-  transform: rotate(var(--cava-angle));
-  transform-origin: 50% 50%;
-}
-
-.cava-surface.is-orbital .cava-bar {
-  top: calc(50% - var(--cava-orbit-inner) - var(--cava-ray-length));
-  bottom: auto;
-  left: 50%;
-  width: clamp(8px, 0.9vw, 17px);
-  height: var(--cava-ray-length);
-  min-width: 0;
-  border-radius: 0;
-  opacity: 0.72;
-  background: rgb(210 241 250 / 0.6);
-  transform: translateX(-50%) scaleY(var(--cava-level, 0));
-  transform-origin: 50% 100%;
+  transform-origin: var(--vinyl-stage-center-x, 50%) var(--vinyl-stage-center-y, 50%);
+  animation: cava-orbit-in 620ms var(--ease-out) both;
 }
 
 @keyframes cava-orbit-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.86);
-  }
-}
-
-@media (max-width: 600px) {
-  .cava-surface {
-    left: -48%;
-    width: 196%;
-  }
-
-  .cava-surface.is-orbital {
-    left: var(--vinyl-stage-center-x, 50%);
-    width: calc(var(--cava-orbit-inner) * 2 + var(--cava-ray-length) * 2 + 28px);
-  }
-}
-
-@media (max-width: 760px) and (orientation: portrait) {
-  .app-shell.is-portrait-mobile .cava-surface:not(.is-orbital) {
-    bottom: -5.4dvh;
-    left: 100%;
-    width: 109dvh;
-    height: clamp(96px, 32vw, 180px);
-    transform: rotate(-90deg);
-    transform-origin: 0 100%;
+    transform: scale(0.86);
   }
 }

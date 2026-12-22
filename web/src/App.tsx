@@ -319,6 +319,7 @@ export function App() {
         analyser={player.analyser}
         playing={player.isPlaying}
         orbital={instrumentalStage}
+        portraitMobile={portraitMobile}
       />
       <TransportRail
         player={player}
