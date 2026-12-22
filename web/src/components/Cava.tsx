@@ -4,6 +4,10 @@ import {
   measureCavaGeometry,
   type CavaGeometry,
 } from "../lib/cavaCanvas";
+import {
+  isVisualActivityActive,
+  subscribeVisualActivity,
+} from "../lib/visualActivity";
 
 interface CavaProps {
   analyser: AnalyserNode | null;
@@ -291,24 +295,51 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
     const shouldAnimate = !reducedMotion && (playing || hasLevels());
 
     const loop = (now: number) => {
-      if (cancelled) {
+      frame = 0;
+      if (cancelled || !isVisualActivityActive()) {
         return;
       }
       if (now - lastFrame >= FRAME_INTERVAL_MS - 1) {
         draw(now);
         lastFrame = now;
       }
-      if (playing || hasLevels()) {
+      if (isVisualActivityActive() && (playing || hasLevels())) {
         frame = window.requestAnimationFrame(loop);
       }
     };
 
-    if (shouldAnimate) {
+    const resume = () => {
+      if (cancelled || reducedMotion || !isVisualActivityActive()) {
+        return;
+      }
+      if (!playing && !hasLevels()) {
+        return;
+      }
+      // Do not replay the hidden interval through the smoothing filters.
+      lastFrame = performance.now();
+      if (!frame) {
+        frame = window.requestAnimationFrame(loop);
+      }
+    };
+
+    const unsubscribe = subscribeVisualActivity((active) => {
+      if (!active) {
+        if (frame) {
+          window.cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        return;
+      }
+      resume();
+    });
+
+    if (shouldAnimate && isVisualActivityActive()) {
       frame = window.requestAnimationFrame(loop);
     }
 
     return () => {
       cancelled = true;
+      unsubscribe();
       if (frame) {
         window.cancelAnimationFrame(frame);
       }

@@ -2,6 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { lyricIndexAtTime } from "../lib/lrc";
 import { getCachedLyrics, loadLyrics } from "../lib/lyrics";
 import { copyTrackLink } from "../lib/share";
+import {
+  isVisualActivityActive,
+  subscribeVisualActivity,
+} from "../lib/visualActivity";
 import type { LyricDocument, LyricLine, Track } from "../types";
 import { MusicNoteIcon } from "./Icons";
 
@@ -216,7 +220,12 @@ export function LyricsView({
     }
     let lastIndex = lastAlignedIndexRef.current;
     let frame = 0;
+    let cancelled = false;
     const tick = () => {
+      frame = 0;
+      if (cancelled || !isVisualActivityActive()) {
+        return;
+      }
       const actualTime = getCurrentTime();
       const currentIndex = lyricIndexAtTime(lines, actualTime);
       if (currentIndex !== lastIndex) {
@@ -232,8 +241,36 @@ export function LyricsView({
       }
       frame = window.requestAnimationFrame(tick);
     };
-    frame = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(frame);
+
+    const resume = () => {
+      if (cancelled || !isVisualActivityActive()) {
+        return;
+      }
+      if (!frame) {
+        frame = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const unsubscribe = subscribeVisualActivity((active) => {
+      if (!active) {
+        if (frame) {
+          window.cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        return;
+      }
+      resume();
+    });
+
+    resume();
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+    };
   }, [getCurrentTime, isPlaying, lines, visibleLyrics.document]);
 
   useEffect(() => {

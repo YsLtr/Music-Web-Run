@@ -324,6 +324,23 @@ button:disabled {
   }
 }
 
+/* Pause continuous motion while the page is hidden or the window is unfocused. */
+:root[data-visuals="paused"] .vinyl-record,
+:root[data-visuals="paused"] .playing-bars.is-moving i,
+:root[data-visuals="paused"] .mini-spinner,
+:root[data-visuals="paused"] .skeleton-number::before,
+:root[data-visuals="paused"] .skeleton-cover,
+:root[data-visuals="paused"] .skeleton-main i,
+:root[data-visuals="paused"] .skeleton-album::before,
+:root[data-visuals="paused"] .skeleton-file::before,
+:root[data-visuals="paused"] .lyrics-loading span {
+  animation-play-state: paused !important;
+}
+
+:root[data-visuals="paused"] .progress-fill {
+  transition: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
