@@ -24,6 +24,13 @@ export type CavaBackdropSampler = (
   y: number,
 ) => readonly [number, number, number];
 
+export interface CavaCropBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface CavaFlatGeometry {
   kind: "flat";
   cssWidth: number;
@@ -275,6 +282,106 @@ function representativeBarPoint(
   };
 }
 
+/**
+ * Visible screen-space envelope of the floor bars. The returned box is padded,
+ * clamped to the viewport and aligned to the DPR pixel grid. It is intentionally
+ * conservative (axis-aligned bounds of each bar), which is all a canvas crop
+ * can use.
+ */
+export function measureCavaFloorCrop(
+  geometry: CavaFlatGeometry,
+  levels: Float32Array,
+  padding: number,
+  out: CavaCropBox,
+): boolean {
+  const cos = Math.cos(geometry.rotation);
+  const sin = Math.sin(geometry.rotation);
+  let minX = geometry.cssWidth;
+  let minY = geometry.cssHeight;
+  let maxX = 0;
+  let maxY = 0;
+  let any = false;
+
+  for (let index = 0; index < geometry.barCount; index += 1) {
+    const level = clamp(levels[index] ?? 0, 0, 1);
+    if (level <= 0.0005) {
+      continue;
+    }
+    const x0 = geometry.barXs[index] ?? geometry.left;
+    const x1 = x0 + geometry.barWidth;
+    const top = geometry.boxBottom - geometry.boxHeight * level;
+    const bottom = geometry.boxBottom;
+    let barMinX = Number.POSITIVE_INFINITY;
+    let barMinY = Number.POSITIVE_INFINITY;
+    let barMaxX = Number.NEGATIVE_INFINITY;
+    let barMaxY = Number.NEGATIVE_INFINITY;
+    for (let corner = 0; corner < 4; corner += 1) {
+      const x = corner === 0 || corner === 2 ? x0 : x1;
+      const y = corner < 2 ? top : bottom;
+      const dx = x - geometry.pivotX;
+      const dy = y - geometry.pivotY;
+      const sx = geometry.pivotX + dx * cos - dy * sin;
+      const sy = geometry.pivotY + dx * sin + dy * cos;
+      if (sx < barMinX) barMinX = sx;
+      if (sx > barMaxX) barMaxX = sx;
+      if (sy < barMinY) barMinY = sy;
+      if (sy > barMaxY) barMaxY = sy;
+    }
+    const left = Math.max(0, barMinX);
+    const topEdge = Math.max(0, barMinY);
+    const right = Math.min(geometry.cssWidth, barMaxX);
+    const bottomEdge = Math.min(geometry.cssHeight, barMaxY);
+    if (left >= right || topEdge >= bottomEdge) {
+      continue;
+    }
+    any = true;
+    if (left < minX) minX = left;
+    if (topEdge < minY) minY = topEdge;
+    if (right > maxX) maxX = right;
+    if (bottomEdge > maxY) maxY = bottomEdge;
+  }
+
+  if (!any) {
+    return false;
+  }
+  const bounds = alignedBounds(
+    minX - padding,
+    minY - padding,
+    maxX + padding,
+    maxY + padding,
+    geometry.cssWidth,
+    geometry.cssHeight,
+    geometry.dpr,
+  );
+  out.left = bounds.left;
+  out.top = bounds.top;
+  out.width = bounds.width;
+  out.height = bounds.height;
+  return true;
+}
+
+/** Expand a crop by a stability margin while staying inside the viewport. */
+export function expandCavaCrop(
+  geometry: CavaFlatGeometry,
+  crop: CavaCropBox,
+  margin: number,
+  out: CavaCropBox,
+): void {
+  const bounds = alignedBounds(
+    crop.left - margin,
+    crop.top - margin,
+    crop.left + crop.width + margin,
+    crop.top + crop.height + margin,
+    geometry.cssWidth,
+    geometry.cssHeight,
+    geometry.dpr,
+  );
+  out.left = bounds.left;
+  out.top = bounds.top;
+  out.width = bounds.width;
+  out.height = bounds.height;
+}
+
 export function drawCavaCanvas(
   canvas: HTMLCanvasElement,
   geometry: CavaGeometry,
@@ -282,6 +389,8 @@ export function drawCavaCanvas(
   previousHeights: Float32Array,
   fills: readonly string[],
   fullClear: boolean,
+  originLeft: number = geometry.canvasLeft,
+  originTop: number = geometry.canvasTop,
 ): void {
   const context = canvas.getContext("2d");
   if (!context || geometry.cssWidth <= 0 || geometry.cssHeight <= 0) {
@@ -293,12 +402,19 @@ export function drawCavaCanvas(
     context.clearRect(0, 0, canvas.width, canvas.height);
     previousHeights.fill(0);
   } else {
-    clearDirtyBars(context, geometry, levels, previousHeights);
+    clearDirtyBars(
+      context,
+      geometry,
+      levels,
+      previousHeights,
+      originLeft,
+      originTop,
+    );
   }
 
   context.setTransform(geometry.dpr, 0, 0, geometry.dpr, 0, 0);
-  if (geometry.canvasLeft !== 0 || geometry.canvasTop !== 0) {
-    context.translate(-geometry.canvasLeft, -geometry.canvasTop);
+  if (originLeft !== 0 || originTop !== 0) {
+    context.translate(-originLeft, -originTop);
   }
   drawBars(context, geometry, levels, fills, previousHeights);
 }
@@ -308,10 +424,12 @@ function clearDirtyBars(
   geometry: CavaGeometry,
   levels: Float32Array,
   previousHeights: Float32Array,
+  originLeft: number,
+  originTop: number,
 ): void {
   context.setTransform(geometry.dpr, 0, 0, geometry.dpr, 0, 0);
-  if (geometry.canvasLeft !== 0 || geometry.canvasTop !== 0) {
-    context.translate(-geometry.canvasLeft, -geometry.canvasTop);
+  if (originLeft !== 0 || originTop !== 0) {
+    context.translate(-originLeft, -originTop);
   }
 
   if (geometry.kind === "orbit") {

@@ -2,8 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import {
   createCavaBarFills,
   drawCavaCanvas,
+  expandCavaCrop,
+  measureCavaFloorCrop,
   measureCavaGeometry,
   type CavaBackdropSampler,
+  type CavaCropBox,
+  type CavaFlatGeometry,
   type CavaGeometry,
 } from "../lib/cavaCanvas";
 import { CavaBackdrop } from "../lib/cavaBackdrop";
@@ -26,6 +30,9 @@ const SIMULATION_FPS = 60;
 const SIMULATION_STEP_SECONDS = 1 / SIMULATION_FPS;
 const MAX_SIMULATION_STEPS = 4;
 const MAX_FRAME_DELTA_SECONDS = 0.25;
+const FLOOR_CROP_PADDING = 4;
+const FLOOR_CROP_HEADROOM = 24;
+const FLOOR_CROP_SHRINK_DELAY_MS = 500;
 const SPECTRUM_MIN_HZ = 50;
 const SPECTRUM_MAX_HZ = 10000;
 
@@ -53,6 +60,15 @@ const GRAVITY_FALL_STEP = 0.028;
 const SILENCE_LEVEL = 0.003;
 const ACTIVITY_ATTACK_SECONDS = 0.16;
 const ACTIVITY_RELEASE_SECONDS = 0.26;
+
+interface FloorCropState {
+  initialized: boolean;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  lastResizeAt: number;
+}
 
 interface CavaBand {
   bins: number[];
@@ -83,6 +99,26 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
   const agcRef = useRef(1);
   const agcPeakRef = useRef(0);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const floorCropRef = useRef<FloorCropState>({
+    initialized: false,
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    lastResizeAt: 0,
+  });
+  const floorDesiredRef = useRef<CavaCropBox>({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+  });
+  const floorTargetRef = useRef<CavaCropBox>({
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+  });
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current;
@@ -106,8 +142,75 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       fullClearRef.current = true;
     }
 
+    if (geometry.kind === "flat") {
+      const crop = floorCropRef.current;
+      const desired = floorDesiredRef.current;
+      const target = floorTargetRef.current;
+      const now = performance.now();
+      if (
+        measureCavaFloorCrop(
+          geometry,
+          displayLevelsRef.current,
+          FLOOR_CROP_PADDING,
+          desired,
+        )
+      ) {
+        let cropChanged = !crop.initialized;
+        if (!cropChanged) {
+          const desiredRight = desired.left + desired.width;
+          const desiredBottom = desired.top + desired.height;
+          const cropRight = crop.left + crop.width;
+          const cropBottom = crop.top + crop.height;
+          if (
+            desired.left < crop.left ||
+            desired.top < crop.top ||
+            desiredRight > cropRight ||
+            desiredBottom > cropBottom
+          ) {
+            cropChanged = true;
+          } else if (now - crop.lastResizeAt >= FLOOR_CROP_SHRINK_DELAY_MS) {
+            expandCavaCrop(geometry, desired, FLOOR_CROP_HEADROOM, target);
+            const targetRight = target.left + target.width;
+            const targetBottom = target.top + target.height;
+            if (
+              target.left >= crop.left &&
+              target.top >= crop.top &&
+              targetRight <= cropRight &&
+              targetBottom <= cropBottom &&
+              target.width * target.height < crop.width * crop.height - 1
+            ) {
+              cropChanged = true;
+            }
+          }
+        }
+        if (cropChanged) {
+          expandCavaCrop(geometry, desired, FLOOR_CROP_HEADROOM, target);
+          applyFloorCanvasCrop(canvas, geometry, crop, target);
+          fullClearRef.current = true;
+        }
+      } else {
+        const minimal = 1 / geometry.dpr;
+        if (
+          !crop.initialized ||
+          crop.width > minimal * 1.01 ||
+          crop.height > minimal * 1.01
+        ) {
+          target.left = 0;
+          target.top = 0;
+          target.width = minimal;
+          target.height = minimal;
+          applyFloorCanvasCrop(canvas, geometry, crop, target);
+          fullClearRef.current = true;
+        }
+      }
+    }
+
     const fullClear = fullClearRef.current;
     fullClearRef.current = false;
+    const originLeft =
+      geometry.kind === "flat" ? floorCropRef.current.left : geometry.canvasLeft;
+    const originTop =
+      geometry.kind === "flat" ? floorCropRef.current.top : geometry.canvasTop;
     drawCavaCanvas(
       canvas,
       geometry,
@@ -115,6 +218,8 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       previousHeightsRef.current,
       fillsRef.current,
       fullClear,
+      originLeft,
+      originTop,
     );
   }, []);
 
@@ -133,19 +238,25 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       const geometry = measureCavaGeometry(surface, orbital, portraitMobile);
       geometryRef.current = geometry;
 
-      const pixelWidth = Math.max(
-        1,
-        Math.round(geometry.canvasWidth * geometry.dpr),
-      );
-      const pixelHeight = Math.max(
-        1,
-        Math.round(geometry.canvasHeight * geometry.dpr),
-      );
-      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-        canvas.width = pixelWidth;
-        canvas.height = pixelHeight;
+      if (geometry.kind === "orbit") {
+        const pixelWidth = Math.max(
+          1,
+          Math.round(geometry.canvasWidth * geometry.dpr),
+        );
+        const pixelHeight = Math.max(
+          1,
+          Math.round(geometry.canvasHeight * geometry.dpr),
+        );
+        if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+          canvas.width = pixelWidth;
+          canvas.height = pixelHeight;
+        }
+        clearFloorCanvasCrop(canvas);
+        applyStageBox(stage, geometry);
+      } else {
+        applyStageBox(stage, geometry);
+        floorCropRef.current.initialized = false;
       }
-      applyStageBox(stage, geometry);
 
       if (lastBarCount !== geometry.barCount) {
         levelsRef.current.fill(0);
@@ -545,6 +656,39 @@ function buildBands(analyser: AnalyserNode, barCount: number): CavaBand[] {
   }
 
   return bands;
+}
+
+function applyFloorCanvasCrop(
+  canvas: HTMLCanvasElement,
+  geometry: CavaFlatGeometry,
+  state: FloorCropState,
+  crop: CavaCropBox,
+): void {
+  const pixelWidth = Math.max(1, Math.round(crop.width * geometry.dpr));
+  const pixelHeight = Math.max(1, Math.round(crop.height * geometry.dpr));
+  if (canvas.width !== pixelWidth) {
+    canvas.width = pixelWidth;
+  }
+  if (canvas.height !== pixelHeight) {
+    canvas.height = pixelHeight;
+  }
+  canvas.style.left = `${crop.left}px`;
+  canvas.style.top = `${crop.top}px`;
+  canvas.style.width = `${crop.width}px`;
+  canvas.style.height = `${crop.height}px`;
+  state.initialized = true;
+  state.left = crop.left;
+  state.top = crop.top;
+  state.width = crop.width;
+  state.height = crop.height;
+  state.lastResizeAt = performance.now();
+}
+
+function clearFloorCanvasCrop(canvas: HTMLCanvasElement): void {
+  canvas.style.removeProperty("left");
+  canvas.style.removeProperty("top");
+  canvas.style.removeProperty("width");
+  canvas.style.removeProperty("height");
 }
 
 function applyStageBox(stage: HTMLDivElement, geometry: CavaGeometry): void {
