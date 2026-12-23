@@ -182,6 +182,13 @@ button:disabled {
   pointer-events: auto;
 }
 
+/* The library stays mounted while lyrics are shown; stop its idle animations. */
+.library-stage:not(.is-active) *,
+.library-stage:not(.is-active) *::before,
+.library-stage:not(.is-active) *::after {
+  animation-play-state: paused !important;
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -324,7 +331,7 @@ button:disabled {
   }
 }
 
-/* Pause continuous motion while the page is hidden or the window is unfocused. */
+/* Pause continuous motion while the page is hidden. */
 :root[data-visuals="paused"] .vinyl-record,
 :root[data-visuals="paused"] .playing-bars.is-moving i,
 :root[data-visuals="paused"] .mini-spinner,
@@ -337,7 +344,8 @@ button:disabled {
   animation-play-state: paused !important;
 }
 
-:root[data-visuals="paused"] .progress-fill {
+:root[data-visuals="paused"] .progress-fill,
+:root[data-visuals="paused"] .progress-head-track {
   transition: none !important;
 }
 

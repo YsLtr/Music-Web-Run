@@ -154,6 +154,7 @@ function RailProgress({
   return (
     <div
       className={`vertical-progress ${horizontal ? "is-horizontal" : ""} ${enabled ? "" : "is-disabled"} ${scrubbing ? "is-scrubbing" : ""}`}
+      style={{ "--progress": progress } as CSSProperties}
       role="slider"
       tabIndex={enabled ? 0 : -1}
       aria-label="播放进度"
@@ -224,11 +225,8 @@ function RailProgress({
       }}
     >
       <span className="progress-spine" aria-hidden="true" />
-      <span
-        className="progress-fill"
-        style={{ "--progress-value": `${progress * 100}%` } as CSSProperties}
-        aria-hidden="true"
-      >
+      <span className="progress-fill" aria-hidden="true" />
+      <span className="progress-head-track" aria-hidden="true">
         <span className="progress-head" />
       </span>
       <span className="progress-ticks" aria-hidden="true">
