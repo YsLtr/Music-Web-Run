@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import {
+  createCavaBarFills,
   drawCavaCanvas,
   measureCavaGeometry,
+  type CavaBackdropSampler,
   type CavaGeometry,
 } from "../lib/cavaCanvas";
+import { CavaBackdrop } from "../lib/cavaBackdrop";
 import {
   isVisualActivityActive,
   subscribeVisualActivity,
@@ -60,8 +63,15 @@ interface CavaBand {
 export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) {
   const barCount = orbital ? ORBIT_BAR_COUNT : FLOOR_BAR_COUNT;
   const surfaceRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const geometryRef = useRef<CavaGeometry | null>(null);
+  const previousHeightsRef = useRef(new Float32Array(MAX_BAR_COUNT));
+  const backdropRef = useRef<CavaBackdrop | null>(null);
+  const fillsRef = useRef<string[]>([]);
+  const fillsGeometryRef = useRef<CavaGeometry | null>(null);
+  const fillsBackdropVersionRef = useRef(-2);
+  const fullClearRef = useRef(true);
   const levelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const previousLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
   const currentLevelsRef = useRef<Float32Array>(new Float32Array(MAX_BAR_COUNT));
@@ -80,13 +90,39 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
     if (!canvas || !geometry) {
       return;
     }
-    drawCavaCanvas(canvas, geometry, displayLevelsRef.current);
+
+    const backdrop = backdropRef.current;
+    const backdropVersion = backdrop ? backdrop.version : -1;
+    if (
+      fillsGeometryRef.current !== geometry ||
+      fillsBackdropVersionRef.current !== backdropVersion
+    ) {
+      const sampler: CavaBackdropSampler = backdrop
+        ? (x, y) => backdrop.sample(x, y)
+        : () => [16, 18, 20];
+      fillsRef.current = createCavaBarFills(geometry, sampler);
+      fillsGeometryRef.current = geometry;
+      fillsBackdropVersionRef.current = backdropVersion;
+      fullClearRef.current = true;
+    }
+
+    const fullClear = fullClearRef.current;
+    fullClearRef.current = false;
+    drawCavaCanvas(
+      canvas,
+      geometry,
+      displayLevelsRef.current,
+      previousHeightsRef.current,
+      fillsRef.current,
+      fullClear,
+    );
   }, []);
 
   useLayoutEffect(() => {
     const surface = surfaceRef.current;
+    const stage = stageRef.current;
     const canvas = canvasRef.current;
-    if (!surface || !canvas) {
+    if (!surface || !stage || !canvas) {
       return;
     }
 
@@ -97,12 +133,19 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       const geometry = measureCavaGeometry(surface, orbital, portraitMobile);
       geometryRef.current = geometry;
 
-      const pixelWidth = Math.max(1, Math.round(geometry.cssWidth * geometry.dpr));
-      const pixelHeight = Math.max(1, Math.round(geometry.cssHeight * geometry.dpr));
+      const pixelWidth = Math.max(
+        1,
+        Math.round(geometry.canvasWidth * geometry.dpr),
+      );
+      const pixelHeight = Math.max(
+        1,
+        Math.round(geometry.canvasHeight * geometry.dpr),
+      );
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
+      applyStageBox(stage, geometry);
 
       if (lastBarCount !== geometry.barCount) {
         levelsRef.current.fill(0);
@@ -111,6 +154,7 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
         displayLevelsRef.current.fill(0);
         lastBarCount = geometry.barCount;
       }
+      backdropRef.current?.invalidate();
       paint();
     };
     const scheduleGeometry = () => {
@@ -135,6 +179,22 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       window.removeEventListener("resize", scheduleGeometry);
     };
   }, [orbital, paint, portraitMobile]);
+
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) {
+      return;
+    }
+    const backdrop = new CavaBackdrop(surface, paint);
+    backdropRef.current = backdrop;
+    backdrop.start();
+    return () => {
+      backdrop.dispose();
+      if (backdropRef.current === backdrop) {
+        backdropRef.current = null;
+      }
+    };
+  }, [paint]);
 
   useEffect(() => {
     if (!analyser) {
@@ -417,7 +477,7 @@ export function Cava({ analyser, playing, orbital, portraitMobile }: CavaProps) 
       data-cava-render="flat-backdrop-brightness"
       aria-hidden="true"
     >
-      <div className="cava-stage">
+      <div className="cava-stage" ref={stageRef}>
         <canvas ref={canvasRef} className="cava-canvas" aria-hidden="true" />
       </div>
     </div>
@@ -485,6 +545,24 @@ function buildBands(analyser: AnalyserNode, barCount: number): CavaBand[] {
   }
 
   return bands;
+}
+
+function applyStageBox(stage: HTMLDivElement, geometry: CavaGeometry): void {
+  if (geometry.kind === "orbit") {
+    stage.style.inset = "auto";
+    stage.style.left = `${geometry.canvasLeft}px`;
+    stage.style.top = `${geometry.canvasTop}px`;
+    stage.style.width = `${geometry.canvasWidth}px`;
+    stage.style.height = `${geometry.canvasHeight}px`;
+    stage.style.transformOrigin = `${geometry.centerX - geometry.canvasLeft}px ${geometry.centerY - geometry.canvasTop}px`;
+    return;
+  }
+  stage.style.removeProperty("inset");
+  stage.style.removeProperty("left");
+  stage.style.removeProperty("top");
+  stage.style.removeProperty("width");
+  stage.style.removeProperty("height");
+  stage.style.removeProperty("transform-origin");
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

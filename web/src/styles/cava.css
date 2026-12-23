@@ -6,14 +6,12 @@
   user-select: none;
   -webkit-user-select: none;
   contain: layout paint style;
-  mix-blend-mode: screen;
 }
 
 .cava-stage {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.56;
 }
 
 .cava-canvas {
@@ -22,10 +20,12 @@
   height: 100%;
 }
 
+/* The bar opacity is baked into the canvas fill styles (floor 0.56, orbit
+   0.76), so no opacity compositing group is needed here. Only the short
+   entrance transition keeps an opacity animation. */
 .cava-surface.is-orbital .cava-stage {
-  opacity: 0.76;
   transform-origin: var(--vinyl-stage-center-x, 50%) var(--vinyl-stage-center-y, 50%);
-  animation: cava-orbit-in 620ms var(--ease-out) both;
+  animation: cava-orbit-in 620ms var(--ease-out);
 }
 
 @keyframes cava-orbit-in {
