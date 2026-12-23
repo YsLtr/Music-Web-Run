@@ -510,24 +510,12 @@ function drawBars(
     if (height > 0) {
       const x = geometry.barXs[index] ?? geometry.left;
       context.fillStyle = fills[index] ?? "";
-      context.beginPath();
-      if (typeof context.roundRect === "function") {
-        context.roundRect(
-          x,
-          geometry.boxBottom - height,
-          geometry.barWidth,
-          height,
-          [4, 4, 1, 1],
-        );
-      } else {
-        context.rect(
-          x,
-          geometry.boxBottom - height,
-          geometry.barWidth,
-          height,
-        );
-      }
-      context.fill();
+      context.fillRect(
+        x,
+        geometry.boxBottom - height,
+        geometry.barWidth,
+        height,
+      );
     }
     previousHeights[index] = height;
   }
