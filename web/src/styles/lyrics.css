@@ -181,6 +181,13 @@
   opacity: 1;
   text-wrap: balance;
   text-shadow: 0 2px 18px rgb(0 0 0 / 0.28);
+  pointer-events: none;
+}
+
+.lyric-line:not(:disabled) .lyric-text,
+.lyric-line:not(:disabled) .lyric-translation {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 .lyric-line:disabled {
