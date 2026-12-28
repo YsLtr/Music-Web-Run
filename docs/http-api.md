@@ -27,7 +27,7 @@
 ```json
 {
   "app": "音乐网页跑",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "generatedAt": "2026-01-02T03:04:05Z",
   "count": 1,
   "totalBytes": 73400320,
