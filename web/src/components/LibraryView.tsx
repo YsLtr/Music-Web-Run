@@ -29,7 +29,6 @@ interface LibraryViewProps {
   error: string | null;
   playlist: string[];
   onSelect: (index: number) => void;
-  onPlayPlaylist: () => void;
   onAddToPlaylist: (trackId: string) => void;
   onRemoveFromPlaylist: (trackId: string) => void;
   onReorderPlaylist: (playlist: string[]) => void;
@@ -108,7 +107,6 @@ export function LibraryView({
   error,
   playlist,
   onSelect,
-  onPlayPlaylist,
   onAddToPlaylist,
   onRemoveFromPlaylist,
   onReorderPlaylist,
@@ -732,23 +730,6 @@ export function LibraryView({
               </button>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="play-all"
-            onClick={() => {
-              if (hasPlaylist) {
-                onPlayPlaylist();
-              } else if (rows[0]) {
-                onSelect(rows[0].index);
-              }
-            }}
-            disabled={hasPlaylist ? false : !hasResults}
-            title={hasPlaylist ? `按列表顺序播放 ${playlistCount} 首歌曲` : "按全部歌曲顺序播放"}
-          >
-            <PlayIcon size={16} />
-            <span className="play-all-label">{hasPlaylist ? "播放列表" : "播放全部"}</span>
-            {hasPlaylist ? <span className="play-all-count">{playlistCount}</span> : null}
-          </button>
         </div>
       </div>
 

@@ -136,13 +136,6 @@ export function App() {
     setPlaylist(next);
   }, []);
 
-  const playPlaylist = useCallback(() => {
-    if (playlistIndices.length === 0) {
-      return;
-    }
-    player.playTrack(playlistIndices[0], true);
-  }, [player.playTrack, playlistIndices]);
-
   const selectTrack = useCallback((index: number) => {
     if (index === player.currentIndex) {
       player.toggle();
@@ -278,7 +271,6 @@ export function App() {
         error={libraryError}
         playlist={playlist}
         onSelect={selectTrack}
-        onPlayPlaylist={playPlaylist}
         onAddToPlaylist={addToPlaylist}
         onRemoveFromPlaylist={removeFromPlaylist}
         onReorderPlaylist={reorderPlaylist}
@@ -294,7 +286,6 @@ export function App() {
       playlist,
       loading,
       libraryError,
-      playPlaylist,
       addToPlaylist,
       removeFromPlaylist,
       reorderPlaylist,
