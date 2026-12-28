@@ -40,12 +40,13 @@ export function TransportRail({ player, tracks, compact }: TransportRailProps) {
         </button>
         <button
           type="button"
-          className={`transport-play ${buffering ? "is-buffering" : ""}`}
+          className={`transport-play ${isPlaying ? "is-playing" : ""} ${buffering ? "is-buffering" : ""}`}
           onClick={player.toggle}
           disabled={!canUseTransport}
           aria-label={playLabel}
           title={playLabel}
         >
+          <span className="transport-play-ring" aria-hidden="true" />
           {buffering ? <span className="mini-spinner" aria-hidden="true" /> : isPlaying ? <PauseIcon /> : <PlayIcon />}
         </button>
         <button

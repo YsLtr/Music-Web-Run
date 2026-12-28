@@ -334,6 +334,7 @@ button:disabled {
 /* Pause continuous motion while the page is hidden. */
 :root[data-visuals="paused"] .vinyl-record,
 :root[data-visuals="paused"] .playing-bars.is-moving i,
+:root[data-visuals="paused"] .transport-play-ring,
 :root[data-visuals="paused"] .mini-spinner,
 :root[data-visuals="paused"] .skeleton-number::before,
 :root[data-visuals="paused"] .skeleton-cover,
